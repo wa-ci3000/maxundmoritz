@@ -25,6 +25,19 @@ jobs:
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
       - run: npm ci
       - run: npx cap add android && npx cap sync android
+      - name: Querformat erzwingen
+        run: |
+          python3 - <<'PY'
+          import pathlib, sys
+          p = pathlib.Path('android/app/src/main/AndroidManifest.xml')
+          s = p.read_text(encoding='utf-8')
+          old = 'android:name=".MainActivity"'
+          if 'screenOrientation' not in s:
+              if s.count(old) != 1:
+                  sys.exit('MainActivity-Eintrag nicht gefunden')
+              s = s.replace(old, old + ' android:screenOrientation="sensorLandscape"')
+              p.write_text(s, encoding='utf-8')
+          PY
       - run: chmod +x gradlew && ./gradlew assembleDebug bundleRelease
         working-directory: android
       - name: Publish Android test builds
@@ -43,6 +56,15 @@ jobs:
           node-version: '22'
       - run: npm ci
       - run: npx cap add ios && npx cap sync ios
+      - name: Querformat erzwingen
+        run: |
+          PL=ios/App/App/Info.plist
+          for KEY in UISupportedInterfaceOrientations 'UISupportedInterfaceOrientations~ipad'; do
+            /usr/libexec/PlistBuddy -c "Delete :$KEY" "$PL" 2>/dev/null || true
+            /usr/libexec/PlistBuddy -c "Add :$KEY array" "$PL"
+            /usr/libexec/PlistBuddy -c "Add :$KEY:0 string UIInterfaceOrientationLandscapeLeft" "$PL"
+            /usr/libexec/PlistBuddy -c "Add :$KEY:1 string UIInterfaceOrientationLandscapeRight" "$PL"
+          done
       - run: xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
       - name: Package Xcode project with dependencies
         run: |
