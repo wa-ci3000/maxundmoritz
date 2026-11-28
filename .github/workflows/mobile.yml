@@ -3,6 +3,8 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+permissions:
+  contents: write
 jobs:
   android:
     runs-on: ubuntu-latest
@@ -15,19 +17,18 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@v3
       - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
       - run: npm install
       - run: npx cap add android && npx cap sync android
       - run: chmod +x gradlew && ./gradlew assembleDebug bundleRelease
         working-directory: android
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Android-APK-AAB
-          path: |
-            android/app/build/outputs/apk/debug/*.apk
-            android/app/build/outputs/bundle/release/*.aab
-          if-no-files-found: error
+      - name: Publish Android test builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk Max-und-Moritz.apk
+          cp android/app/build/outputs/bundle/release/app-release.aab Max-und-Moritz-unsigniert.aab
+          gh release create "android-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" Max-und-Moritz.apk Max-und-Moritz-unsigniert.aab --target "$GITHUB_SHA" --title "Android Testbuild" --prerelease --notes "Debug APK; unsigned release AAB."
   ios:
     runs-on: macos-15
     steps:
@@ -38,9 +39,12 @@ jobs:
       - run: npm install
       - run: npx cap add ios && npx cap sync ios
       - run: xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
-      - run: ditto -c -k --keepParent ios Xcode-Projekt.zip
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Xcode-Projekt
-          path: Xcode-Projekt.zip
-          if-no-files-found: error
+      - name: Package Xcode project with dependencies
+        run: |
+          mkdir -p Max-und-Moritz-Xcode
+          cp -R ios www node_modules package.json package-lock.json capacitor.config.json README.md Max-und-Moritz-Xcode/
+          ditto -c -k --keepParent Max-und-Moritz-Xcode Xcode-Projekt.zip
+      - name: Publish Xcode project
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "ios-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" Xcode-Projekt.zip --target "$GITHUB_SHA" --title "Xcode Testprojekt" --prerelease --notes "Simulator build verified; device signing required."
