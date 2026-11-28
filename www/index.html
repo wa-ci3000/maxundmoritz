@@ -92,7 +92,7 @@ const DIRS=[[1,0],[-1,0],[0,1],[0,-1]];
 // ================= Levels (Märchen: Dorf, Schule, Schneider, Mühle) =================
 const LEVELS=[
 {name:'Witwe Boltes Hühnerhof',label:'Leicht',diff:1,img:'level1',cell:16,range:8,
- brief:'Die Witwe Bolte hat ihren Hühnerhof am Dorfrand, hinter dem Stall mit dem roten Dach. Max streut Körner mit Angelhaken zu den Hühnern, während Moritz den Büttel fernhält. Die Mühle und der Mühlbach liegen auf dem Weg zum Dorfausgang.',
+ brief:'Die Witwe Bolte hat ihren Hühnerhof am Dorfrand, hinter dem Stall mit dem roten Dach. Mit Angelhaken an den Körnern lockt Max die Hühner, während Moritz den Büttel fernhält. Die Mühle und der Mühlbach liegen auf dem Weg zum Dorfausgang.',
  task:'Körnerfalle bei den Hühnern stellen und beide zum Dorfausgang bringen.',
  // Koordinaten in Bildpixeln (Karte 1376 x 768)
  start:{max:[232,376],moritz:[248,376]},   // sicher: kein Büttel sieht hier je hin (geprüft)
@@ -965,7 +965,7 @@ function showPanel(html,story,art){
   if(story) narrate($('story'),story);
 }
 const LEVEL_ART=['village.jpg','village.jpg','mill.jpg','underwater.jpg'];
-const INTRO='Max und Moritz ziehen durch das Dorf, die Schule, die Werkstatt und die Mühle. Ein Streich gelingt nur im Team: Einer lenkt ab, deckt oder hält fest, während der andere handelt. Im freien Sichtfeld eines Büttels steigt der Alarm sofort.';
+const INTRO='Durch das Dorf, die Schule, die Werkstatt und die Mühle ziehen Max und Moritz. Ein Streich gelingt nur im Team: Einer lenkt ab, deckt oder hält fest, während der andere handelt. Im freien Sichtfeld eines Büttels steigt der Alarm sofort.';
 function showMenu(){
   mode='menu';
   let html=`<h2>Mühlenstreiche</h2><div class="story" id="story"></div><div class="levels">`;
@@ -984,7 +984,7 @@ function won(){
   const last=levelIndex===LEVELS.length-1;
   unlocked=Math.min(LEVELS.length,Math.max(unlocked,levelIndex+2));
   S.chars.forEach(ch=>setAct(ch,'laugh',1e9));
-  const t=last?'Alle Streiche sind gelungen. Max und Moritz entkommen lachend, und der Müller grübelt noch heute.':'Beide sind unbemerkt entkommen. Auf zum nächsten Streich!';
+  const t=last?'Alle Streiche sind gelungen. Lachend entkommen Max und Moritz, und der Müller grübelt noch heute.':'Beide sind unbemerkt entkommen. Auf zum nächsten Streich!';
   showPanel(`<h2>Streich geschafft!</h2><div class="story" id="story"></div><p><button id="next">${last?'Von vorn':'Weiter'}</button> <button id="menu2">Levelauswahl</button></p>`,t,'mill.jpg');
 }
 function lost(){
@@ -1126,7 +1126,7 @@ function draw(){
   if(S.noise) drawNoise();
   const list=[];
   if(artwork.cottage.naturalWidth){
-    for(const [op,i,j,w,h,ch] of L.ops){
+    for(const [op,i,j,w,h,ch] of (L.ops||[])){   // Bildlevel haben keine ops
       if(op!=='fill'||(ch!=='#'&&ch!=='H'))continue;
       const [x,y]=SX(i+w,j+h), width=(w+h)*TW/2, height=(w+h)*TH/2+60;
       const building=levelIndex===3&&ch==='H'?artwork.millhouse:ch==='H'?artwork.longhouse:artwork.cottage;
