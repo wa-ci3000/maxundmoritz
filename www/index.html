@@ -78,12 +78,12 @@ const GX=60, GY=140, SPW=120, SPH=170;
 const TARN_DAUER=25;
 
 const T={GRASS:0,MEADOW:1,ROAD:2,SQUARE:3,FIELD:4,HOUSE:5,HOUSE2:6,WALL:7,FENCE:8,CRATE:9,
-         WATER:10,BRIDGE:11,TREE:12,FOREST:13,BUSH:14,ROCK:15,GATE:16,PLATE:17,EXIT:18};
+         WATER:10,BRIDGE:11,TREE:12,FOREST:13,BUSH:14,ROCK:15,GATE:16,PLATE:17,EXIT:18,BLK:30};
 const CH={'.':T.GRASS,'m':T.MEADOW,',':T.ROAD,'=':T.SQUARE,'f':T.FIELD,'#':T.HOUSE,'H':T.HOUSE2,
           'w':T.WALL,'o':T.FENCE,'c':T.CRATE,'~':T.WATER,'d':T.BRIDGE,'t':T.TREE,'F':T.FOREST,
           'b':T.BUSH,'R':T.ROCK,'G':T.GATE};
-const BLOCK=new Set([T.HOUSE,T.HOUSE2,T.WALL,T.FENCE,T.CRATE,T.WATER,T.TREE,T.FOREST,T.ROCK,T.GATE]);
-const SIGHT=new Set([T.HOUSE,T.HOUSE2,T.WALL,T.TREE,T.FOREST,T.ROCK,T.GATE]);
+const BLOCK=new Set([T.HOUSE,T.HOUSE2,T.WALL,T.FENCE,T.CRATE,T.WATER,T.TREE,T.FOREST,T.ROCK,T.GATE,T.BLK]);
+const SIGHT=new Set([T.HOUSE,T.HOUSE2,T.WALL,T.TREE,T.FOREST,T.ROCK,T.GATE,T.BLK]);
 const TALL=new Set([T.HOUSE,T.HOUSE2,T.WALL,T.FENCE,T.CRATE,T.TREE,T.FOREST,T.ROCK,T.GATE,T.BUSH]);
 const HIDE=new Set([T.BUSH,T.FIELD]);
 const ROADLIKE=new Set([T.ROAD,T.SQUARE,T.BRIDGE,T.GATE,T.PLATE,T.EXIT]);
@@ -91,22 +91,33 @@ const DIRS=[[1,0],[-1,0],[0,1],[0,-1]];
 
 // ================= Levels (Märchen: Dorf, Schule, Schneider, Mühle) =================
 const LEVELS=[
-{name:'Witwe Boltes Hühnerhof',label:'Leicht',diff:1,w:40,h:28,
- brief:'Die Witwe Bolte hat einen Hühnerhof mit Zaun und Tor. Max streut Körner mit Angelhaken in den Hof, während Moritz den Büttel fernhält.',
- task:'Körnerfalle im Hühnerhof stellen und beide zum Dorfausgang bringen.',
- ops:[['fill',1,1,8,5,'F'],['fill',31,1,8,7,'F'],['fill',1,23,7,4,'F'],['fill',30,20,9,7,'F'],
-      ['fill',1,13,38,2,','],['fill',19,1,2,26,','],
-      ['fill',8,9,4,3,'#'],['fill',22,4,4,3,'H'],['fill',23,9,4,3,'#'],
-      ['fill',6,15,9,1,'o'],['fill',6,21,9,1,'o'],['fill',6,15,1,7,'o'],['fill',14,15,1,7,'o'],['fill',14,18,1,1,'.'],
-      ['fill',9,17,2,2,'c'],
-      ['fill',24,15,8,6,'f'],['fill',33,15,2,11,'~'],['fill',33,13,2,2,'d'],
-      ['fill',15,6,2,1,'b'],['fill',28,11,2,1,'b'],['fill',3,11,2,1,'b'],['fill',4,25,3,1,'b'],
-      ['sc',10,4,8,6,'t',0.12],['sc',2,8,6,4,'t',0.15],['sc',24,22,6,4,'t',0.1],['sc',22,1,8,4,'t',0.12]],
- start:{max:[17,13],moritz:[18,13]},
- targets:[{x:11,y:19,icon:'korn',label:'Körnerfalle'}],
- items:[],
- plates:[],exit:[38,13],
- guards:[{route:[[20,2],[20,25]]},{route:[[3,13],[17,13]]},{route:[[16,16]],face:0}]},
+{name:'Witwe Boltes Hühnerhof',label:'Leicht',diff:1,img:'level1',cell:16,range:8,
+ brief:'Die Witwe Bolte hat ihren Hühnerhof am Dorfrand, hinter dem Stall mit dem roten Dach. Max streut Körner mit Angelhaken zu den Hühnern, während Moritz den Büttel fernhält. Die Mühle und der Mühlbach liegen auf dem Weg zum Dorfausgang.',
+ task:'Körnerfalle bei den Hühnern stellen und beide zum Dorfausgang bringen.',
+ // Koordinaten in Bildpixeln (Karte 1376 x 768)
+ start:{max:[232,376],moritz:[248,376]},   // sicher: kein Büttel sieht hier je hin (geprüft)
+ exit:[90,548],
+ targets:[{x:255,y:505,icon:'korn',label:'Körnerfalle'}],
+ items:[], plates:[],
+ // Hindernisse: Gebäude, Bäume, Zäune, Felder, Mauern, Außenbereich
+ R:[[22,22,300,262],[290,22,180,110],[570,22,470,95],[1040,22,314,100],
+    [340,160,82,110],[405,115,70,75],[478,78,124,124],[640,82,68,62],[770,68,62,70],[905,68,60,72],
+    [678,198,226,256],[835,288,158,172],[560,205,118,108],[600,318,80,50],
+    [298,338,150,172],[128,474,90,76],[316,556,126,146],[416,512,126,108],
+    [482,486,66,36],[424,318,48,34],[556,545,58,30],[18,600,112,96],[678,700,84,44],
+    [478,638,226,104],[390,690,90,50],[692,596,100,54],
+    [1058,418,104,104],[1118,418,44,50],[1000,252,140,72],[1080,300,72,40],
+    [1128,250,216,140],[1118,390,238,358],[18,280,108,190],[18,460,60,70],[200,392,80,60],
+    [130,676,110,70],[906,440,70,40],[1010,600,80,40]],
+ // Wasser (Kapseln: x1,y1,x2,y2,Radius)
+ WS:[[1100,132,1040,150,12],[1040,150,960,178,12],[960,178,900,205,10],[900,205,860,228,10],
+     [250,292,330,320,12],[330,320,380,342,14],[380,342,440,380,14],[440,380,500,420,16],
+     [500,420,560,455,16],[560,455,640,500,16],[640,500,700,525,18],[700,525,760,555,18],
+     [760,555,820,600,18],[820,600,870,640,18],[870,640,920,660,16],[920,660,960,690,16],
+     [960,690,1040,740,16],[850,440,850,520,10]],
+ // begehbare Ausnahmen: Brücken
+ OK:[[566,420,110,70],[862,150,100,70],[276,296,130,60],[846,604,176,100]],
+ guards:[{route:[[200,575],[120,520]]},{route:[[600,440],[650,470]]},{route:[[262,520]],face:0},{route:[[520,240],[470,250]]}]},
 
 {name:'Lehrer Lämpels Pfeife',label:'Mittel',diff:2,w:40,h:28,
  brief:'Das Schultor bleibt zu, bis zwei Druckplatten gleichzeitig besetzt sind, eine für jeden. Im Schulhof warten Lämpels Pfeife und die Schulglocke. Die Büttel-Uniform im Gras hilft beim Durchkommen.',
@@ -163,6 +174,8 @@ const LEVELS=[
 // ================= Zustand =================
 let L=null, S=null, mode='menu', unlocked=1, levelIndex=0, pendingLevel=0, last=performance.now();
 let OX=0, OY=0, MW=0, MH=0;
+const IMG={};
+(function loadArt(){ const im=new Image(); im.onload=()=>{ const c=document.createElement('canvas'); c.width=im.naturalWidth; c.height=im.naturalHeight; c.getContext('2d').drawImage(im,0,0); IMG.level1=c; }; im.src='assets/level1-village.jpg'; })();
 let cam={x:0,y:0}, followOn=true, drag=null;
 const SPR=new Map();
 
@@ -179,7 +192,7 @@ const walkable=(i,j)=>!BLOCK.has(tileAt(i,j));
 const cellOf=o=>[Math.floor(o.x),Math.floor(o.y)];
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 function setGeom(w,h){ MW=(w+h)*TW/2+PAD*2; MH=(w+h)*TH/2+PAD*2+90; OX=h*TW/2+PAD; OY=PAD+90; }
-const P=(x,y,z=0)=>[OX+(x-y)*TW/2, OY+(x+y)*TH/2-z*ZS];
+const P=(x,y,z=0)=>(L&&L.img)?[x*L.cell,y*L.cell]:[OX+(x-y)*TW/2, OY+(x+y)*TH/2-z*ZS];
 const SX=(x,y,z=0)=>{const p=P(x,y,z); return [p[0]-cam.x, p[1]-cam.y];};
 const Q=(dx,dy,z=0)=>[GX+(dx-dy)*TW/2, GY+(dx+dy)*TH/2-z*ZS];
 const quad=(i,j,z=0)=>[P(i,j,z),P(i+1,j,z),P(i+1,j+1,z),P(i,j+1,z)];
@@ -246,7 +259,44 @@ function loopPath(route){
 }
 
 // ================= Level aufbauen =================
+// Bildlevel: Hintergrund ist eine gemalte Karte; Hindernisse werden als Rechtecke, Wasser als Kapseln angegeben
+function buildLevelImg(def){
+  const cs=def.cell, src=IMG[def.img];
+  const w=Math.ceil(src.width/cs), h=Math.ceil(src.height/cs);
+  const cv=p=>[Math.floor(p[0]/cs),Math.floor(p[1]/cs)];
+  const inR=(x,y)=>def.R.some(([rx,ry,rw,rh])=>x>=rx&&x<rx+rw&&y>=ry&&y<ry+rh);
+  const inOK=(x,y)=>def.OK.some(([rx,ry,rw,rh])=>x>=rx&&x<rx+rw&&y>=ry&&y<ry+rh);
+  const inW=(x,y)=>def.WS.some(([x1,y1,x2,y2,r])=>{const dx=x2-x1,dy=y2-y1;
+    const t=clamp(((x-x1)*dx+(y-y1)*dy)/(dx*dx+dy*dy),0,1); const px=x1+t*dx-x, py=y1+t*dy-y; return px*px+py*py<=r*r;});
+  const tiles=[];
+  for(let j=0;j<h;j++){ tiles.push([]);
+    for(let i=0;i<w;i++){
+      const x=(i+.5)*cs, y=(j+.5)*cs;
+      let t=T.GRASS;
+      if(x<22||y<22||x>src.width-22||y>src.height-22||inR(x,y)) t=T.BLK;
+      else if(inW(x,y)) t=T.WATER;
+      if(t!==T.BLK && inOK(x,y)) t=T.GRASS;          // Brücken und Furten
+      tiles[j].push(t);
+    }
+  }
+  const lv={...def, img:true, cell:cs, w, h, tiles, gates:[], gateOpen:false, plates:[], items:[],
+    range:def.range, speed:1.1, rate:0.4+def.diff*0.18,
+    start:{max:cv(def.start.max),moritz:cv(def.start.moritz)},
+    exit:cv(def.exit),
+    targets:def.targets.map(t=>({...t,x:Math.floor(t.x/cs),y:Math.floor(t.y/cs)})),
+    guards:def.guards.map(gd=>({...gd,route:gd.route.map(cv)})),
+    bg:src};
+  L=lv;
+  tiles[lv.exit[1]][lv.exit[0]]=T.EXIT;
+  MW=src.width; MH=src.height; OX=0; OY=0;
+  lv.miniW=MINI_W; lv.miniH=Math.round(MINI_W*MH/MW);
+  const mc=document.createElement('canvas'); mc.width=lv.miniW; mc.height=lv.miniH;
+  mc.getContext('2d').drawImage(src,0,0,lv.miniW,lv.miniH);
+  lv.miniBg=mc;
+  return lv;
+}
 function buildLevel(def){
+  if(def.img) return buildLevelImg(def);
   const w=def.w, h=def.h, tiles=[];
   for(let j=0;j<h;j++){
     tiles.push([]);
@@ -799,7 +849,7 @@ function onTap(lx,ly){
   }
   const mx=lx+cam.x, my=ly+cam.y;
   const u=(mx-OX)/(TW/2), v=(my-OY)/(TH/2);
-  const cell=[Math.floor((u+v)/2), Math.floor((v-u)/2)];
+  const cell=L.img?[Math.floor(mx/L.cell),Math.floor(my/L.cell)]:[Math.floor((u+v)/2), Math.floor((v-u)/2)];
   if(cell[0]<0||cell[1]<0||cell[0]>=L.w||cell[1]>=L.h) return;
   const c=S.chars[S.sel];
   const blocked=new Set(S.guards.filter(G=>!G.down).map(G=>key(Math.floor(G.x),Math.floor(G.y))));
@@ -1058,7 +1108,8 @@ function drawChar(c,k){
   ell(g,sx+2,sy+1,11,4.5,'rgba(0,0,0,.35)');
   drawHuman(g,{type:c.type,x:sx,y:sy,u:1.18,flip:Math.cos(c.face)<0,pose,prog,
                t:pose==='walk'?c.walk:S.t,disguise:c.disguise>0});
-  txt(g,c.name,sx,sy-58,10,'#fff4c4');
+  const near=dist(c,S.chars[1-k])<2.5;                    // bei enger Nähe nur der gewählte Name
+  if(k===S.sel||!near) txt(g,c.name,sx,sy-58,10,'#fff4c4');
   g.restore();
 }
 function tallItem(i,j,t){
@@ -1089,6 +1140,7 @@ function draw(){
   }
   L.items.forEach(it=>{ if(!it.taken) list.push({d:it.x+it.y+1.2,fn:()=>drawItem(it)}); });
   L.targets.forEach((t,k)=>list.push({d:t.x+t.y+1.4,fn:()=>drawTarget(t,k)}));
+  if(L.img){ const [ex,ey]=SX(L.exit[0]+.5,L.exit[1]+.5); ell(g,ex,ey+3,22,9,'rgba(0,0,0,.25)'); g.strokeStyle=`rgba(160,255,160,${.5+.4*Math.sin(S.t*3)})`; g.lineWidth=3; g.beginPath(); g.ellipse(ex,ey,24,11,0,0,Math.PI*2); g.stroke(); txt(g,'Ausgang',ex,ey-16,11,'#e8ffe0'); }
   S.guards.forEach(G=>list.push({d:G.x+G.y,fn:()=>drawGuard(G)}));
   S.chars.forEach((c,k)=>list.push({d:c.x+c.y,fn:()=>drawChar(c,k)}));
   list.sort((a,b)=>a.d-b.d).forEach(o=>o.fn());
@@ -1121,6 +1173,7 @@ function makeChar(name,type,pos){
   return {name,type,x:pos[0]+.5,y:pos[1]+.5,crouch:false,path:[],walk:0,face:.8,moving:false,disguise:0,dive:false,actT:0,actPose:null,actDur:1};
 }
 function startLevel(idx){
+  if(LEVELS[idx].img && !IMG[LEVELS[idx].img]){ setTimeout(()=>startLevel(idx),200); return; }
   levelIndex=idx;
   L=buildLevel(LEVELS[idx]);
   S={t:0,sel:0,
