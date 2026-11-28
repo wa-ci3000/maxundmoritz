@@ -75,7 +75,7 @@ let VW=960, VH=600, RS=2;                      // Sichtfenster in logischen Einh
 const MINI_W=180;
 const TW=64, TH=32, ZS=34, PAD=24, FOV=1.25;
 const GX=60, GY=140, SPW=120, SPH=170;
-const SCHUTZZEIT=10, TARN_DAUER=25;
+const TARN_DAUER=25;
 
 const T={GRASS:0,MEADOW:1,ROAD:2,SQUARE:3,FIELD:4,HOUSE:5,HOUSE2:6,WALL:7,FENCE:8,CRATE:9,
          WATER:10,BRIDGE:11,TREE:12,FOREST:13,BUSH:14,ROCK:15,GATE:16,PLATE:17,EXIT:18};
@@ -299,6 +299,15 @@ function groundCell(b,i,j){
     for(let k=0;k<3;k++){const v=.2+k*.3; lnP(b,P(i,j+v),P(i+1,j+v),'rgba(70,50,30,.2)',2);}
     for(let k=0;k<9;k++){const [x,y]=P(i+rnd(i,j,k+3),j+rnd(i,j,k+9)); ell(b,x,y,1.4+rnd(i,j,k)*1.2,.9,`rgba(${110+rnd(i,j,k)*50|0},104,92,.75)`);}
   }
+  if(t===T.ROAD||t===T.SQUARE){
+    b.save();pathPts(b,q);b.clip();
+    for(let row=0;row<6;row++)for(let col=0;col<9;col++){
+      const [cx,cy]=P(i+.5,j+.5), x=cx-34+col*8+(row%2)*4,y=cy-17+row*6;
+      ell(b,x,y,3.8,2.6,`hsl(38,24%,${48+18*rnd(i+col,j+row)}%)`);
+      lnP(b,[x-2,y-1.6],[x+1,y-1.9],'#cbb893',.8);
+    }
+    b.restore();
+  }
   if(t===T.SQUARE){
     for(let k=0;k<4;k++){const u=.15+k*.22; poly(b,[P(i+u,j+.5),P(i+.5,j+u),P(i+1-u,j+.5),P(i+.5,j+1-u)],null,'rgba(60,50,40,.4)');}
   }
@@ -511,6 +520,12 @@ function tallSprite(i,j,t){
   const v=Math.floor(rnd(i,j,3)*3);
   if(t===T.HOUSE||t===T.HOUSE2||t===T.WALL){const m=blockMask(i,j,t); return sprite(`${t}|${m}|${v}`,c=>drawBlock(c,t,m,v),.16);}
   if(t===T.FENCE){const m=fenceMask(i,j); return sprite(`o|${m}`,c=>drawFence(c,m));}
+  if((t===T.TREE||t===T.FOREST)&&artwork.tree.naturalWidth)
+    return sprite('oak'+t+'-'+v,c=>{
+      const size=48+v*7;
+      if(t===T.FOREST)c.drawImage(artwork.tree,GX-37,GY-71,42,66);
+      c.drawImage(t===T.FOREST&&artwork.pine.naturalWidth&&v!==1?artwork.pine:artwork.tree,GX-size/2,GY-size*1.42,size,size*1.42);
+    });
   if(t===T.FOREST) return sprite(`F|${v}`,c=>drawForest(c,v),.12);
   if(t===T.TREE)   return sprite(`t|${v}`,c=>drawTree(c,0,0,1.1,v/3),.12);
   if(t===T.BUSH)   return sprite(`b|${v}`,c=>drawBush(c,v),.1);
@@ -522,11 +537,18 @@ function tallSprite(i,j,t){
 // ================= Figuren =================
 // ================= Figuren: Tusche-Linien, zweifarbige Schattierung, Posen =================
 // Max: blaue Jacke, gestreiftes Hemd, braune Mütze. Moritz: orangefarbene Jacke, grünes Karohemd, schwarze Mütze.
+const artwork={};
+for(const name of ['max','moritz','warden','tree','cottage','millhouse','longhouse','pine','max-coat','moritz-coat']){
+  const image=new Image();
+  artwork[name]=image;
+  image.onload=()=>{SPR.clear(); if(name==='max'||name==='moritz') refreshPortraits();};
+  image.src='assets/'+name+'.webp';
+}
 const INK='#24160c';
 const PERSON={
-  max:  {jacket:'#2f6fbd',jacketD:'#1c4a86',shirt:'#c9392d',shirtL:'#f4eee2',style:'stripes',pants:'#2e3a5a',pantsD:'#1b2338',
+  max:  {jacket:'#2f6fbd',jacketD:'#1c4a86',shirt:'#e2a250',shirtL:'#976227',style:'stripes',pants:'#2e3a5a',pantsD:'#1b2338',
          skin:'#f2c49c',skinD:'#d69a70',hair:'#6b4422',cap:'#8a5a2b',capD:'#5c3a1a',rH:5.2,cheek:.5},
-  moritz:{jacket:'#e4842f',jacketD:'#a85a1b',shirt:'#4f9d4a',shirtL:'#9ad47e',style:'check',pants:'#4f3f2e',pantsD:'#2d2318',
+  moritz:{jacket:'#378758',jacketD:'#226045',shirt:'#4f9d4a',shirtL:'#9ad47e',style:'check',pants:'#4f3f2e',pantsD:'#2d2318',
          skin:'#f2c49c',skinD:'#d69a70',hair:'#2a1d12',cap:'#1f1f24',capD:'#0d0d10',rH:5.0,cheek:.3},
   guard:{jacket:'#6e7048',jacketD:'#4a4c30',shirt:'#8c8a5c',shirtL:'#b6b48a',style:'plain',pants:'#55573a',pantsD:'#33341f',
          skin:'#e9c09a',skinD:'#cf9a72',hair:'#2b2016',cap:'#2b2016',capD:'#15110b',rH:5.2,cheek:.2,hat:true}
@@ -582,8 +604,13 @@ function drawHuman(c,o){
 
   if(p.swim){ c.strokeStyle='rgba(220,240,255,.8)'; c.lineWidth=.5; c.beginPath(); c.ellipse(0,-3,rH+3,1.8,0,0,Math.PI*2); c.stroke(); }
 
+  const coat=artwork[o.type+'-coat'];
+  if(!pal.hat && coat?.naturalWidth)c.drawImage(coat,sx-7.5,sy-1,15,hy-sy+2);
   // Kopf
   if(o.hitStars){ for(let k=0;k<3;k++){ const a=(o.t||0)*4+k*2.1; star(c,hcx+Math.cos(a)*(rH+2.5),hcy-rH-1+Math.sin(a)*1.2,1.1,'#ffd34a'); } }
+  if(!pal.hat && artwork[o.type]?.naturalWidth){
+    c.drawImage(artwork[o.type],hcx-8,hcy-10,16,17);
+  }else{
   const hg=c.createRadialGradient(hcx-rH*.3,hcy-rH*.3,rH*.2,hcx,hcy,rH);
   hg.addColorStop(0,'#fde6c8'); hg.addColorStop(.7,pal.skin); hg.addColorStop(1,pal.skinD);
   circ(c,hcx,hcy,rH,hg);
@@ -616,6 +643,7 @@ function drawHuman(c,o){
     poly(c,[[hcx+rH*.25,hcy-rH*.5],[hcx+rH+2.4,hcy-rH*.42],[hcx+rH*.2,hcy-rH*.18]],pal.capD,INK,.4);
   }
 
+  }
   // Schultern-Arm (vorn) und vordere Beine
   if(!o.bust&&!p.swim){
     limb([hx+.5,hy],p.legB,SEG.thigh,SEG.shin,3.2,pal.pants,false);
@@ -624,7 +652,7 @@ function drawHuman(c,o){
     // Schuhe
     const fl=at(hx-.5,hy,p.legA[0],SEG.thigh); const fa2=at(fl[0],fl[1],p.legA[0]+p.legA[1],SEG.shin);
     const fb=at(hx+.5,hy,p.legB[0],SEG.thigh); const fb2=at(fb[0],fb[1],p.legB[0]+p.legB[1],SEG.shin);
-    ell(c,fa2[0]+1,.2,2.1,1.0,'#2b1a10'); ell(c,fb2[0]+1,.2,2.1,1.0,'#2b1a10');
+    ell(c,fa2[0]+1,fa2[1],2.1,1.0,'#2b1a10'); ell(c,fb2[0]+1,fb2[1],2.1,1.0,'#2b1a10');
   }
   if(p.swim){                                           // Taucherbrille & Schnorchel
     c.lineWidth=.6; c.strokeStyle='#1d3a52';
@@ -707,7 +735,7 @@ function canSee(G,c){
   if(HIDE.has(t) && d>1.3) return false;
   if(c.dive && t===T.WATER && d>1.3) return false;
   if(c.disguise>0 && d>1.6) return false;
-  if(d>L.range*(c.crouch?.6:1)) return false;
+  if(d>L.range) return false;
   if(d>1.1){
     let a=Math.atan2(c.y-G.y,c.x-G.x)-G.face;
     a=Math.atan2(Math.sin(a),Math.cos(a));
@@ -756,7 +784,7 @@ function toggleDuck(){ if(mode!=='play') return; const c=S.chars[S.sel]; c.crouc
 function whistle(){
   if(mode!=='play'||S.whistleCd>0) return;
   const c=S.chars[S.sel];
-  S.whistleCd=6; S.noise={x:c.x,y:c.y,t:1.4}; setAct(c,'throw',.7);
+  tone(1580,.22,.09,2280);tone(2140,.23,.08,1520,.19); S.whistleCd=6; S.noise={x:c.x,y:c.y,t:1.4}; setAct(c,'throw',.7);
   alertGuards(c.x,c.y);
   say('Pfiff! Die Büttel horchen auf.');
 }
@@ -797,14 +825,13 @@ const atExit=c=>Math.hypot(c.x-L.exit[0]-.5,c.y-L.exit[1]-.5)<=1.3;
 function update(dt){
   S.t+=dt;
   S.whistleCd=Math.max(0,S.whistleCd-dt);
-  if(S.grace>0) S.grace=Math.max(0,S.grace-dt);
   if(S.noise){ S.noise.t-=dt; if(S.noise.t<=0) S.noise=null; }
   if(S.toastT>0) S.toastT-=dt;
   S.chars.forEach(c=>updateChar(c,dt));
   let seen=false;
   for(const G of S.guards){
     updateGuard(G,dt);
-    if(S.grace<=0 && !G.down && S.chars.some(c=>canSee(G,c))) seen=true;
+    if(!G.down && S.chars.some(c=>canSee(G,c))) seen=true;
   }
   S.alert=clamp(S.alert+(seen?dt*L.rate:-dt*.5),0,1);
   if(!L.gateOpen&&L.plates.length===2) checkPlates();
@@ -825,6 +852,23 @@ function updateCamera(dt){
 function centerCamOn(x,y){ const [px,py]=P(x,y,0); cam.x=px-VW/2; cam.y=py-VH/2; clampCam(); }
 
 // ================= Erzähler: Text schreibt sich und wird vorgelesen =================
+let sound,beat=0;
+function unlockAudio(){
+  const Context=window.AudioContext||window.webkitAudioContext;
+  if(Context){sound??=new Context();if(sound.state==='suspended')sound.resume().catch(()=>{});}
+}
+for(const event of ['pointerdown','keydown'])addEventListener(event,unlockAudio,{capture:true});
+function tone(freq,length,volume,end=freq,delay=0){
+  if(!sound||sound.state!=='running')return;
+  const time=sound.currentTime+delay,osc=sound.createOscillator(), gain=sound.createGain();
+  osc.frequency.setValueAtTime(freq,time);osc.frequency.exponentialRampToValueAtTime(end,time+length);
+  gain.gain.setValueAtTime(.0001,time);gain.gain.exponentialRampToValueAtTime(volume,time+.025);
+  gain.gain.exponentialRampToValueAtTime(.0001,time+length);
+  osc.connect(gain).connect(sound.destination);osc.start(time);osc.stop(time+length+.02);
+}
+const tune=[392,494,587,494,440,523,659,523,392,494,587,784,659,523,440,392];
+setInterval(()=>{if(mode==='play'&&!document.hidden){tone(tune[beat],.33,.045);if(beat%4===0)tone([196,220,196,175][beat/4],.8,.026);beat=(beat+1)%tune.length;}},370);
+let reading=null;
 const NARR={on:true,voice:null,timer:null,utt:null};
 function pickVoice(){
   if(!((typeof speechSynthesis!=='undefined'))) return;
@@ -833,24 +877,32 @@ function pickVoice(){
 }
 if((typeof speechSynthesis!=='undefined')){ speechSynthesis.onvoiceschanged=pickVoice; pickVoice(); }
 function stopNarr(){
+  if(reading){reading.pause();reading=null;}
   if(NARR.timer){ clearInterval(NARR.timer); NARR.timer=null; }
   if((typeof speechSynthesis!=='undefined')) speechSynthesis.cancel();
 }
 function narrate(el,text){
   stopNarr();
   if(!el) return;
-  el.textContent=''; el.classList.add('typing');
+  el.dataset.text=text; el.textContent=''; el.classList.add('typing');
   let idx=0, spoken=false;
   const show=n=>{ idx=Math.min(text.length,Math.max(idx,n)); el.textContent=text.slice(0,idx); if(idx>=text.length) done(); };
-  const done=()=>{ el.classList.remove('typing'); stopNarr(); };
+  const done=()=>{ el.classList.remove('typing');clearInterval(NARR.timer);NARR.timer=null; };
   // Schreibmaschinen-Tempo, solange keine Sprachausgabe läuft
   NARR.timer=setInterval(()=>{ if(!spoken) show(idx+1); },42);
-  if(NARR.on && (typeof speechSynthesis!=='undefined')){
+  function speak(){
+    if(!NARR.on || !window.speechSynthesis || !el.isConnected)return;
     const u=new SpeechSynthesisUtterance(text);
     u.lang='de-DE'; if(NARR.voice) u.voice=NARR.voice; u.rate=.92; u.pitch=.95;
     u.onboundary=e=>{ if(e.name==='word'){ spoken=true; show(e.charIndex+(e.charLength||1)); } };
     u.onend=()=>show(text.length);
     NARR.utt=u; speechSynthesis.speak(u);
+  }
+  if(NARR.on){
+    if(!window.Capacitor?.isNativePlatform?.() && window.speechSynthesis){speak();return;}
+    const clip=mode==='brief'?'brief'+pendingLevel:mode==='won'?(levelIndex===LEVELS.length-1?'final':'won'):mode;
+    const audio=new Audio('assets/voice/'+clip+'.wav');reading=audio;
+    audio.play().catch(()=>{if(reading===audio)speak();});
   }
 }
 function voiceLabel(){ return `Vorlesen: ${NARR.on?'an':'aus'}`; }
@@ -858,12 +910,12 @@ function voiceLabel(){ return `Vorlesen: ${NARR.on?'an':'aus'}`; }
 // ================= Menüs & Anzeige =================
 function showPanel(html,story,art){
   const img=art?`<img class="art" alt="" src="assets/${art}">`:'';
-  $('panel').innerHTML=img+html+`<p><button id="voice">${voiceLabel()}</button></p>`;
+  $('panel').innerHTML=img+html+`<p><button id="readAgain">Noch einmal vorlesen</button> <button id="voice">${voiceLabel()}</button></p>`;
   $('overlay').hidden=false;
   if(story) narrate($('story'),story);
 }
 const LEVEL_ART=['village.jpg','village.jpg','mill.jpg','underwater.jpg'];
-const INTRO='Max und Moritz ziehen durch das Dorf, die Schule, die Werkstatt und die Mühle. Ein Streich gelingt nur im Team: Einer lenkt ab, deckt oder hält fest, während der andere handelt. Zu Beginn haben die Büttel zehn Sekunden lang keinen Alarm.';
+const INTRO='Max und Moritz ziehen durch das Dorf, die Schule, die Werkstatt und die Mühle. Ein Streich gelingt nur im Team: Einer lenkt ab, deckt oder hält fest, während der andere handelt. Im freien Sichtfeld eines Büttels steigt der Alarm sofort.';
 function showMenu(){
   mode='menu';
   let html=`<h2>Mühlenstreiche</h2><div class="story" id="story"></div><div class="levels">`;
@@ -886,7 +938,15 @@ function won(){
   showPanel(`<h2>Streich geschafft!</h2><div class="story" id="story"></div><p><button id="next">${last?'Von vorn':'Weiter'}</button> <button id="menu2">Levelauswahl</button></p>`,t,'mill.jpg');
 }
 function lost(){
-  mode='lost';
+  mode='caught';
+  const panel=$('panel'), video=document.createElement('video');
+  video.src='assets/hofjagd.mp4';video.playsInline=true;video.muted=true;video.style.width='100%';
+  const finish=()=>{if(mode!=='caught')return; mode='lost';showLossPanel();};
+  const skip=document.createElement('button');skip.textContent='Weiter';skip.onclick=finish;
+  panel.replaceChildren(video,skip);$('overlay').hidden=false;video.onended=finish;video.onerror=finish;
+  video.play().catch(finish);
+}
+function showLossPanel(){
   showPanel(`<h2>Erwischt!</h2><div class="story" id="story"></div><p><button id="retry">Nochmal</button> <button id="menu2">Levelauswahl</button></p>`,'Der Büttel schimpft und jagt euch vom Hof.');
 }
 function syncButtons(){
@@ -912,7 +972,6 @@ function updateHud(){
   $('alertfill').style.width=(S.alert*100).toFixed(0)+'%';
   const parts=[`Streiche offen: ${L.targets.length-S.pranks.size}`];
   if(L.plates.length) parts.push(L.gateOpen?'Gatter offen':'Beide Druckplatten besetzen');
-  if(S.grace>0) parts.push(`Schutzzeit ${Math.ceil(S.grace)}s`);
   parts.push('Beide zum Ausgang');
   const toast=S.toastT>0?S.toast:'&nbsp;';
   $('objectives').innerHTML=`<b>${toast}</b><br>${parts.join(' · ')}`;
@@ -979,7 +1038,10 @@ function drawGuard(G){
   const [sx,sy]=SX(G.x,G.y);
   if(G.down && G.hitT<=0){ ell(g,sx,sy,14,6,'rgba(0,0,0,.3)'); ell(g,sx,sy-3,12,5,'#5b5a3f'); txt(g,'z z',sx,sy-14,11,'#e8e0b0'); return; }
   ell(g,sx+2,sy+1,11,4.5,'rgba(0,0,0,.35)');
-  drawHuman(g,{type:'guard',x:sx,y:sy,u:.95,flip:Math.cos(G.face)<0,pose:G.down?'hit':(G.moving?'walk':'idle'),t:G.walk,hitStars:G.down});
+  if(artwork.warden.naturalWidth && !G.down){
+    const step=G.moving?Math.sin(G.walk):0;
+    g.save();g.translate(sx,sy-Math.abs(step)*3);g.rotate(step*.07);g.drawImage(artwork.warden,-15,-54,30,54);g.restore();
+  }else drawHuman(g,{type:'guard',x:sx,y:sy,u:.95,flip:Math.cos(G.face)<0,pose:G.down?'hit':(G.moving?'walk':'idle'),t:G.walk,hitStars:G.down});
   if(G.state==='investigate') txt(g,'?',sx,sy-48,14,'#ffd166');
 }
 function drawChar(c,k){
@@ -994,9 +1056,9 @@ function drawChar(c,k){
   if(HIDE.has(tileAt(...cellOf(c)))) g.globalAlpha=.6;
   if(k===S.sel){ g.strokeStyle='#fff1a8'; g.lineWidth=2; g.beginPath(); g.ellipse(sx,sy,18,8,0,0,Math.PI*2); g.stroke(); }
   ell(g,sx+2,sy+1,11,4.5,'rgba(0,0,0,.35)');
-  drawHuman(g,{type:c.type,x:sx,y:sy,u:.95,flip:Math.cos(c.face)<0,pose,prog,
+  drawHuman(g,{type:c.type,x:sx,y:sy,u:1.18,flip:Math.cos(c.face)<0,pose,prog,
                t:pose==='walk'?c.walk:S.t,disguise:c.disguise>0});
-  txt(g,c.name,sx,sy-46,10,'#fff4c4');
+  txt(g,c.name,sx,sy-58,10,'#fff4c4');
   g.restore();
 }
 function tallItem(i,j,t){
@@ -1012,9 +1074,17 @@ function draw(){
   for(const G of S.guards) drawCone(G);
   if(S.noise) drawNoise();
   const list=[];
+  if(artwork.cottage.naturalWidth){
+    for(const [op,i,j,w,h,ch] of L.ops){
+      if(op!=='fill'||(ch!=='#'&&ch!=='H'))continue;
+      const [x,y]=SX(i+w,j+h), width=(w+h)*TW/2, height=(w+h)*TH/2+60;
+      const building=levelIndex===3&&ch==='H'?artwork.millhouse:ch==='H'?artwork.longhouse:artwork.cottage;
+      list.push({d:i+j+w+h-.1,fn:()=>g.drawImage(building.naturalWidth?building:artwork.cottage,x-w*TW/2,y-height,width,height)});
+    }
+  }
   for(let j=0;j<L.h;j++) for(let i=0;i<L.w;i++){
     const t=L.tiles[j][i];
-    if(!TALL.has(t)) continue;
+    if(!TALL.has(t)||(artwork.cottage.naturalWidth&&(t===T.HOUSE||t===T.HOUSE2))) continue;
     const it=tallItem(i,j,t); if(it) list.push(it);
   }
   L.items.forEach(it=>{ if(!it.taken) list.push({d:it.x+it.y+1.2,fn:()=>drawItem(it)}); });
@@ -1056,7 +1126,7 @@ function startLevel(idx){
   S={t:0,sel:0,
      chars:[makeChar('Max','max',L.start.max), makeChar('Moritz','moritz',L.start.moritz)],
      guards:L.guards.map(makeGuard), alert:0, pranks:new Set(), whistleCd:0, noise:null,
-     toast:'', toastT:0, grace:SCHUTZZEIT};
+     toast:'', toastT:0};
   L.items.forEach(it=>it.taken=false);
   stopNarr();
   MINI.width=L.miniW; MINI.height=L.miniH;
@@ -1100,6 +1170,7 @@ $('follow').onclick=toggleFollow;
 $('menu').onclick=showMenu;
 $('panel').addEventListener('click',e=>{
   const b=e.target.closest('button'); if(!b) return;
+  if(b.id==='readAgain'){NARR.on=true; $('voice').textContent=voiceLabel(); const el=$('story');if(el)narrate(el,el.dataset.text);return;}
   if(b.id==='voice'){ NARR.on=!NARR.on; b.textContent=voiceLabel(); const st=$('story'); if(st&&st.dataset.text) narrate(st,st.dataset.text); return; }
   if(b.dataset.lv!==undefined) briefing(+b.dataset.lv);
   else if(b.id==='go') startLevel(pendingLevel);
@@ -1119,8 +1190,11 @@ addEventListener('keydown',e=>{
 });
 addEventListener('resize',()=>resize());
 
+function refreshPortraits(){
 drawPortrait($('pMax'),'max',['#4a7fd0','#1d3f80']);
 drawPortrait($('pMoritz'),'moritz',['#56a862','#1f5f32']);
+}
+refreshPortraits();
 resize();
 showMenu();
 requestAnimationFrame(frame);

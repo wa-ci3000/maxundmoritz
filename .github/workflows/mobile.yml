@@ -24,6 +24,8 @@ jobs:
           yes | "$SDKMANAGER" --licenses > /dev/null || true
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
       - run: npm ci
+      - run: sudo apt-get update -qq && sudo apt-get install -y espeak-ng
+      - run: python3 build-narration.py
       - run: npx cap add android && npx cap sync android
       - name: Querformat erzwingen
         run: |
@@ -55,6 +57,7 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci
+      - run: python3 build-narration.py
       - run: npx cap add ios && npx cap sync ios
       - name: Querformat erzwingen
         run: |
@@ -75,3 +78,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "ios-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" Xcode-Projekt.zip --target "$GITHUB_SHA" --title "Xcode Testprojekt" --prerelease --notes "Simulator build verified; device signing required."
+
