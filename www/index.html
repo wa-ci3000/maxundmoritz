@@ -1,6 +1,699 @@
-<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><title>Max & Moritz – Mühlenstreiche</title><style>
-*{box-sizing:border-box}body{margin:0;background:#252d25;color:#f8e8bd;font:16px system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;min-height:100dvh;overscroll-behavior:none}header{width:min(100%,1000px);display:flex;align-items:center;justify-content:space-between;padding:8px 12px;gap:8px}h1{font: bold clamp(16px,3vw,26px) Georgia;margin:0}button{background:#e8c78a;color:#33291d;border:2px solid #ad8649;border-radius:8px;padding:9px 13px;font-weight:bold;touch-action:manipulation}button.active{background:#8bc9a0;border-color:#d5f1c8}button:disabled{opacity:.45}#stage{position:relative;width:min(100%,1000px,calc((100dvh - 145px)*1.6));min-width:0}canvas{width:100%;display:block;background:#a8ad69;border:3px solid #8d734c;touch-action:none}#overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#17261dbb;text-align:center;padding:12px}#overlay[hidden]{display:none}.panel{max-width:480px;background:#f4e3b5;color:#47351f;padding:clamp(10px,3vw,25px);border:4px double #9a7543;border-radius:12px;box-shadow:0 8px 30px #0007}.panel h2{font-family:Georgia;margin:0 0 8px}.panel p{margin:8px 0}#controls{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;padding:8px}#hint{font-size:13px;text-align:center;padding:0 10px 6px}#status{font-size:13px;text-align:right}@media(orientation:portrait){#stage{width:100%}.panel p{font-size:13px}button{padding:8px}}</style></head><body><header><h1>Max & Moritz · Mühlenstreiche</h1><span id="status"></span></header><div id="stage"><canvas id="game" width="960" height="600" aria-label="Spielfeld aus der Vogelperspektive"></canvas><div id="overlay"><div class="panel"><h2 id="ot">Ein Streich in der Mühle</h2><p id="od">Schleiche mit Max und Moritz an den Mitarbeitern vorbei. Tippe auf den Boden, um zu laufen. Wechsle die Figur, vollführe den Streich und bringe beide zum Ausgang.</p><button id="go">Spielen</button></div></div></div><div id="controls"><button id="max">Max [1]</button><button id="moritz">Moritz [2]</button><button id="act">Streich [E]</button><button id="hide">Ducken [Leertaste]</button><button id="reset">Neustart</button></div><div id="hint">Tippen = laufen · Sichtkegel meiden · Beide zum Tor zurückbringen</div><script>
-'use strict';const C=document.getElementById('game'),g=C.getContext('2d'),$=id=>document.getElementById(id),W=960,H=600;const levels=[{name:'Die Bananenschale',task:'Max legt die Bananenschale auf den Weg des Müllers.',kind:'banana',who:0,target:[680,430],walls:[[280,105,300,195],[425,350,110,85],[760,120,100,155]],guards:[[[195,105],[195,410],[330,410]],[[660,100],[660,320],[860,320],[860,90]]]}, {name:'Das störrische Mühlrad',task:'Moritz blockiert das Mühlrad mit einem Holzkeil.',kind:'wheel',who:1,target:[790,350],walls:[[290,95,310,220],[390,395,170,80],[690,100,95,105]],guards:[[[205,100],[205,470],[350,470]],[[635,95],[635,470],[860,470],[860,95]],[[420,350],[600,350]]]}, {name:'Der löchrige Mehlsack',task:'Max schneidet den Mehlsack auf. Moritz hält Ausschau.',kind:'sack',who:0,target:[720,165],walls:[[265,100,285,175],[290,380,170,95],[590,310,130,95]],guards:[[[180,95],[180,490],[500,490]],[[610,105],[850,105],[850,450]],[[480,320],[480,360],[785,450]]]}];let lv=0,p=[],guards=[],active=0,done=false,mode='menu',clock=0,failAt=0,last=0,notice='',noticeTime=0,alert=0,keys={},L;const exit=[72,520],dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));function say(s){notice=s;noticeTime=clock+3}function setup(n){lv=n;L=levels[n];p=[{x:65,y:480,tx:65,ty:480,c:'#be4b39',name:'Max',duck:false},{x:100,y:520,tx:100,ty:520,c:'#426c9f',name:'Moritz',duck:false}];guards=L.guards.map((r,i)=>({x:r[0][0],y:r[0][1],path:r,index:1,angle:Math.atan2(r[1][1]-r[0][1],r[1][0]-r[0][0]),speed:45+n*7+i*3}));active=0;done=false;alert=0;clock=0;notice='';mode='play';$('overlay').hidden=true;sync()}function sync(){$('max').classList.toggle('active',active===0);$('moritz').classList.toggle('active',active===1);$('hide').classList.toggle('active',p[active]?.duck);$('status').textContent=`${lv+1}/3 · ${L?.name||''} ${done?'✓':''}`;$('act').disabled=done||mode!=='play';$('hint').textContent=done?'Streich gelungen! Beide zum grünen Tor bringen.':L?.task||'Tippen = laufen · Sichtkegel meiden'}function choose(i){if(mode!=='play')return;active=i;sync()}function blocked(x,y,r=11){return x<r+15||x>W-r-15||y<r+15||y>H-r-15||L.walls.some(([a,b,w,h])=>x>a-r&&x<a+w+r&&y>b-r&&y<b+h+r)}function clearLine(a,b){const d=dist(a,b);for(let i=12;i<d-5;i+=9){let t=i/d;if(blocked(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t,0))return false}return true}function move(o,dx,dy){if(!blocked(o.x+dx,o.y))o.x+=dx;if(!blocked(o.x,o.y+dy))o.y+=dy}function pathTo(o,x,y){x=clamp(x,28,932);y=clamp(y,28,572);if(blocked(x,y)){say('Dort ist kein Weg.');return}const cell=20,nx=48,ny=30,start=[Math.floor(o.x/cell),Math.floor(o.y/cell)],end=[Math.floor(x/cell),Math.floor(y/cell)],key=(a,b)=>b*nx+a,q=[start],prev=new Map([[key(...start),null]]);let found=false;for(let h=0;h<q.length;h++){let [a,b]=q[h];if(a===end[0]&&b===end[1]){found=true;break}for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){let u=a+dx,v=b+dy,k=key(u,v);if(u<0||u>=nx||v<0||v>=ny||prev.has(k)||blocked(u*cell+10,v*cell+10))continue;prev.set(k,[a,b]);q.push([u,v])}}if(!found){if(clearLine(o,{x,y}))o.route=[[x,y]];else say('Kein freier Weg.');return}let route=[[x,y]],cur=end;while(cur&&key(...cur)!==key(...start)){route.unshift([cur[0]*cell+10,cur[1]*cell+10]);cur=prev.get(key(...cur))}o.route=route}function act(){if(mode!=='play'||done)return;let a=p[active];if(active!==L.who){say('Diesen Streich macht '+p[L.who].name+'.');return}if(dist(a,{x:L.target[0],y:L.target[1]})>47){say('Geh näher an das Ziel!');return}done=true;say('Hihi! Der Streich ist gelungen!');sync()}function modal(t,d,b,fn){$('ot').textContent=t;$('od').textContent=d;$('go').textContent=b;$('go').onclick=fn;$('overlay').hidden=false}function fail(){mode='chase';failAt=clock;sync()}function update(dt){clock+=dt;if(mode==='chase'){let t=clock-failAt;for(let i=0;i<2;i++){let a=p[i];a.x-=dt*185;a.y+=dt*(i?16:-9)}if(t>3.2){mode='lost';modal('Erwischt!','Der Müller schimpft und jagt die beiden mit seinem Besen vom Hof. Versuch es noch einmal!','Noch einmal',()=>setup(lv))}return}if(mode!=='play')return;for(let i=0;i<2;i++){let a=p[i],speed=a.duck?57:112,dx=0,dy=0;if(i===active){dx=(keys.ArrowRight||keys.d?1:0)-(keys.ArrowLeft||keys.a?1:0);dy=(keys.ArrowDown||keys.s?1:0)-(keys.ArrowUp||keys.w?1:0)}if(dx||dy){a.route=[];let d=Math.hypot(dx,dy);move(a,dx/d*speed*dt,dy/d*speed*dt)}else if(a.route?.length){let [x,y]=a.route[0],d=Math.hypot(x-a.x,y-a.y);if(d<4)a.route.shift();else move(a,(x-a.x)/d*Math.min(d,speed*dt),(y-a.y)/d*Math.min(d,speed*dt))}}let seen=false;for(let a of guards){let [x,y]=a.path[a.index],d=Math.hypot(x-a.x,y-a.y);if(d<3)a.index=(a.index+1)%a.path.length;else{a.angle=Math.atan2(y-a.y,x-a.x);a.x+=Math.cos(a.angle)*a.speed*dt;a.y+=Math.sin(a.angle)*a.speed*dt}for(let b of p){let d=dist(a,b),ang=Math.atan2(b.y-a.y,b.x-a.x)-a.angle;ang=Math.atan2(Math.sin(ang),Math.cos(ang));if((d<24||(d<(b.duck?82:142)&&Math.abs(ang)<.55))&&clearLine(a,b))seen=true}}alert=clamp(alert+(seen?dt*1.65:-dt*.95),0,1);if(alert>=1){fail();return}if(done&&p.every(a=>dist(a,{x:exit[0],y:exit[1]})<60)){mode='won';sync();if(lv<2)modal('Streich geschafft!','Beide sind unbemerkt entkommen. Auf zum nächsten Streich!','Weiter',()=>setup(lv+1));else modal('Meister der Streiche!','Alle drei Streiche sind gelungen. Max und Moritz entkommen lachend.','Von vorn',()=>setup(0))}}
-function rect(x,y,w,h,c){g.fillStyle=c;g.fillRect(x,y,w,h)}function circle(x,y,r,c){g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fillStyle=c;g.fill()}function text(s,x,y,c='#392d20',size=14){g.fillStyle=c;g.font=`bold ${size}px Georgia`;g.textAlign='center';g.fillText(s,x,y)}function boy(a,i){g.save();g.translate(a.x,a.y);let bob=mode==='chase'?Math.sin(clock*22+i)*3:0;g.translate(0,bob);g.fillStyle='#0003';g.beginPath();g.ellipse(0,10,15,8,0,0,7);g.fill();if(i===active&&mode==='play'){g.strokeStyle='#fff4b0';g.lineWidth=3;g.beginPath();g.arc(0,0,20,0,7);g.stroke()}rect(-9,9,7,10,'#503a2a');rect(3,9,7,10,'#503a2a');circle(0,5,a.duck?9:13,a.c);circle(0,-9,10,'#efbb79');if(i===0){for(let j=-1;j<=1;j++)circle(j*6,-16-Math.abs(j)*2,5,'#54351e')}else{g.fillStyle='#b47b36';g.beginPath();g.moveTo(-11,-12);g.lineTo(-5,-25);g.lineTo(0,-16);g.lineTo(7,-23);g.lineTo(12,-10);g.fill()}circle(-3,-8,1.5,'#402e24');circle(4,-8,1.5,'#402e24');text(a.name,0,32,'#fff4c4',12);g.restore()}function worker(a,m=false){g.save();g.translate(a.x,a.y);circle(0,8,15,'#0003');rect(-10,6,8,15,'#51463a');rect(3,6,8,15,'#51463a');circle(0,3,15,m?'#d4c7a2':'#827453');circle(0,-10,11,'#dbac79');rect(-13,-18,26,7,m?'#e9dfbf':'#6b5537');if(m){rect(-9,-8,18,4,'#65452e');g.rotate(Math.sin(clock*13)*.4);rect(17,-35,5,65,'#795331');rect(10,-40,19,12,'#b4914a')}g.restore()}
-function draw(){rect(0,0,W,H,'#9ba66b');for(let i=0;i<170;i++){let x=(i*173+37)%W,y=(i*97+13)%H;rect(x,y,3,5,i%2?'#89985d':'#b0b77a')}rect(15,445,930,105,'#c4ac7d');rect(620,15,105,550,'#c4ac7d');rect(15,15,930,12,'#806447');rect(15,573,930,12,'#806447');rect(15,15,12,430,'#806447');rect(933,15,12,570,'#806447');for(let x=30;x<930;x+=30){rect(x,10,8,22,'#624c36');rect(x,568,8,22,'#624c36')}rect(25,465,105,90,'#73975b');g.strokeStyle='#d2f1a1';g.lineWidth=3;g.strokeRect(29,469,97,82);text('AUSGANG',77,544,'#f7f1c7',13);for(let [x,y,w,h] of L.walls){rect(x+8,y+9,w,h,'#0002');rect(x,y,w,h,'#866746');rect(x+4,y+4,w-8,h-8,'#a67a4c');for(let yy=y+12;yy<y+h-4;yy+=16)rect(x+4,yy,w-8,2,'#795a3c');rect(x+w/2-3,y,6,h,'#5b4934');text(w>200?'MÜHLE':'LAGER',x+w/2,y+h/2,'#f4dca7',17)}let [x,y]=L.target;circle(x,y,26,done?'#71a761':'#f4d16b');g.strokeStyle='#654a2d';g.lineWidth=2;g.beginPath();g.arc(x,y,26,0,7);g.stroke();if(L.kind==='banana'){g.strokeStyle='#dfad24';g.lineWidth=7;g.beginPath();g.arc(x,y-9,15,.2,2.9);g.stroke()}else if(L.kind==='wheel'){g.strokeStyle='#694a2d';g.lineWidth=5;g.beginPath();g.arc(x,y,18,0,7);g.stroke();for(let j=0;j<8;j++){let a=j*Math.PI/4+(done?0:clock*.5);g.beginPath();g.moveTo(x,y);g.lineTo(x+18*Math.cos(a),y+18*Math.sin(a));g.stroke()}}else{g.fillStyle='#e9d3a2';g.beginPath();g.ellipse(x,y,13,19,0,0,7);g.fill();rect(x-7,y-18,14,5,'#735638');if(done)for(let j=0;j<12;j++)circle(x+(j*7)%25-12,y+15+j,2,'#fff0cd')}text(done?'ERLEDIGT':'STREICH',x,y+43,'#503b25',13);for(let a of guards){g.fillStyle='#f8db6570';g.beginPath();g.moveTo(a.x,a.y);for(let j=0;j<=24;j++){let ang=a.angle-.55+j*1.1/24,rr=142;for(let r=8;r<142;r+=5){if(blocked(a.x+Math.cos(ang)*r,a.y+Math.sin(ang)*r,0)){rr=r;break}}g.lineTo(a.x+Math.cos(ang)*rr,a.y+Math.sin(ang)*rr)}g.closePath();g.fill();worker(a)}for(let [i,a] of p.entries())boy(a,i);if(mode==='chase'||mode==='lost'){let t=clock-failAt;worker({x:p[0].x+70,y:p[0].y+8},true);text('Wartet nur, ihr Lausbuben!',clamp(p[0].x+100,180,780),clamp(p[0].y-45,35,560),'#822f20',22);for(let j=0;j<6;j++)circle(p[0].x+15+j*10,p[0].y+20+Math.sin(t*9+j)*6,5,'#e3cd9c99')}rect(300,28,360,12,'#413b2d');rect(302,30,356*alert,8,'#c64c3b');text(alert>0?'VERDACHT':'UNENTDECKT',480,55,'#443723',12);if(noticeTime>clock){rect(230,555,500,25,'#403729');text(notice,480,573,'#fff0c4',15)}}function frame(t){let dt=Math.min(.05,(t-last)/1000||0);last=t;if(L){update(dt);draw()}requestAnimationFrame(frame)}C.addEventListener('pointerdown',e=>{if(mode!=='play')return;let r=C.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height;let i=p.findIndex(a=>dist(a,{x,y})<22);if(i>=0)choose(i);else pathTo(p[active],x,y)});$('max').onclick=()=>choose(0);$('moritz').onclick=()=>choose(1);$('act').onclick=act;function duck(){if(mode==='play'){p[active].duck=!p[active].duck;sync()}}$('hide').onclick=duck;$('reset').onclick=()=>setup(lv);addEventListener('keydown',e=>{keys[e.key]=true;if([' ','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))e.preventDefault();if(e.repeat)return;if(e.key==='1')choose(0);if(e.key==='2')choose(1);if(e.key.toLowerCase()==='e')act();if(e.key===' ')duck()});addEventListener('keyup',e=>keys[e.key]=false);addEventListener('blur',()=>keys={});setup(0);mode='menu';$('overlay').hidden=false;$('go').onclick=()=>setup(0);requestAnimationFrame(frame);
-</script></body></html>
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Max & Moritz – Mühlenstreiche</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:#16201a;color:#f1e3b8;font:15px system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;min-height:100dvh;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px);overscroll-behavior:none;user-select:none;-webkit-user-select:none}
+header{width:min(100%,1100px);display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px}
+h1{font:bold clamp(15px,3vw,22px) Georgia,serif;margin:0}
+#status{font-size:12px;text-align:right;opacity:.9}
+#alertbar{width:min(100%,1100px);height:6px;background:#0008}
+#alertfill{height:100%;width:0;background:linear-gradient(90deg,#e0c35a,#c4442f)}
+#stage{position:relative;width:min(100%,1100px)}
+canvas{width:100%;height:auto;display:block;touch-action:none;border-top:2px solid #5b4527;border-bottom:2px solid #5b4527}
+#overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#0b120ed0;padding:12px}
+#overlay[hidden]{display:none}
+.panel{max-width:540px;width:100%;background:#f4e3b5;color:#3d2c17;padding:clamp(12px,3vw,24px);border:4px double #8c6a3a;border-radius:12px;box-shadow:0 8px 30px #000a;max-height:100%;overflow:auto}
+.panel h2{font-family:Georgia,serif;margin:0 0 8px}
+.panel p{margin:8px 0;font-size:14px;line-height:1.45}
+.levels{display:grid;gap:8px;margin:12px 0}
+.levels button{text-align:left}
+.levels button:disabled{opacity:.45}
+.diff{font-weight:normal;font-size:12px;opacity:.85}
+button{background:#e6c484;color:#33261a;border:2px solid #a07c43;border-radius:8px;padding:9px 12px;font:bold 14px system-ui,sans-serif;touch-action:manipulation;cursor:pointer;margin:2px}
+button.active{background:#8fcaa0;border-color:#d5f1c8}
+button:disabled{opacity:.4}
+#controls{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;padding:8px 8px 2px}
+#objectives{font-size:13px;text-align:center;padding:6px 10px 12px;min-height:3.2em;line-height:1.5}
+#objectives b{color:#ffe49a}
+@media(max-width:600px){button{padding:8px 9px;font-size:13px}}
+</style>
+</head>
+<body>
+<header><h1>Max &amp; Moritz · Mühlenstreiche</h1><span id="status"></span></header>
+<div id="alertbar"><div id="alertfill"></div></div>
+<div id="stage">
+  <canvas id="game" aria-label="Spielfeld in schräger Strategie-Ansicht"></canvas>
+  <div id="overlay"><div class="panel" id="panel"></div></div>
+</div>
+<div id="controls">
+  <button id="max">Max [1]</button>
+  <button id="moritz">Moritz [2]</button>
+  <button id="act">Aktion [E]</button>
+  <button id="hide">Ducken [Leertaste]</button>
+  <button id="whistle">Pfeifen [Q]</button>
+  <button id="menu">Levelauswahl</button>
+</div>
+<div id="objectives"></div>
+<script>
+'use strict';
+// ---------- Grundlagen ----------
+const C=document.getElementById('game'), g=C.getContext('2d');
+const $=id=>document.getElementById(id);
+const TW=64, TH=32, ZS=34, PAD=24, SCALE=2, FOV=1.25;
+const T={GRASS:0,PATH:1,BUILD:2,BUSH:3,CRATE:4,WATER:5,TREE:6,GATE:7,PLATE:8,EXIT:9};
+const CH={'.':T.GRASS,',':T.PATH,'#':T.BUILD,'b':T.BUSH,'c':T.CRATE,'~':T.WATER,'T':T.TREE,'G':T.GATE,'P':T.PLATE};
+const BLOCK=new Set([T.BUILD,T.CRATE,T.WATER,T.GATE,T.TREE]);   // blockieren Wege
+const SIGHT=new Set([T.BUILD,T.CRATE,T.GATE,T.TREE]);           // blockieren Sicht
+const TALL=new Set([T.BUILD,T.CRATE,T.TREE,T.GATE,T.BUSH]);     // werden als Objekte gezeichnet
+const DIRS=[[1,0],[-1,0],[0,1],[0,-1]];
+
+// ---------- Level ----------
+// ops: ['fill', x, y, breite, höhe, Zeichen] – Zeichen siehe CH. Rand ist immer Mauer.
+const LEVELS=[
+{name:'Die Bananenschale',label:'Leicht',diff:1,w:16,h:11,
+ brief:'Max legt eine Bananenschale auf den Weg des Müllers. Der Streich gelingt nur, wenn Moritz in der Nähe ist und den Müller im Blick behält.',
+ task:'Streich an der Bananenschale ausführen und beide zum Ausgang bringen.',
+ ops:[['fill',1,1,14,1,','],['fill',1,4,14,1,','],['fill',1,7,14,1,','],['fill',1,1,1,7,','],['fill',14,1,1,7,','],
+      ['fill',3,2,3,2,'#'],['fill',9,2,3,2,'#'],['fill',3,5,2,1,'b'],['fill',8,5,2,2,'~'],['fill',11,5,2,1,'c'],
+      ['fill',4,8,3,2,'b'],['fill',10,8,2,2,'c']],
+ start:{max:[1,9],moritz:[2,9]},
+ targets:[{x:7,y:7,icon:'banane',label:'Bananenschale'}],
+ plates:[],exit:[14,9],
+ guards:[{route:[[1,1],[1,7]]},{route:[[12,1],[12,7]]},{route:[[7,4]],face:0}]},
+
+{name:'Der störrische Mühlstein',label:'Mittel',diff:2,w:18,h:12,
+ brief:'Der Hof hinter dem Gatter führt zum Mühlstein. Das Gatter öffnet sich nur, wenn einer auf jeder Druckplatte steht. Allein bleibt es zu.',
+ task:'Beide Druckplatten besetzen, das Gatter öffnen, zwei Streiche ausführen, dann zum Ausgang.',
+ ops:[['fill',1,1,9,1,','],['fill',1,6,9,1,','],['fill',1,10,9,1,','],['fill',1,1,1,10,','],['fill',9,1,1,10,','],
+      ['fill',5,3,4,2,'#'],['fill',11,3,4,2,'#'],['fill',10,1,1,10,'#'],['fill',10,6,1,1,'G'],
+      ['fill',2,8,2,2,'b'],['fill',5,8,3,1,'~'],['fill',13,8,2,2,'T'],
+      ['fill',3,8,1,1,'P'],['fill',2,3,1,1,'P']],
+ start:{max:[2,10],moritz:[3,10]},
+ targets:[{x:12,y:8,icon:'stein',label:'Mühlstein'},{x:14,y:5,icon:'sack',label:'Mehlsack'}],
+ plates:[[3,8],[2,3]],exit:[15,9],
+ guards:[{route:[[1,1],[1,10]]},{route:[[9,1],[9,10]]},{route:[[2,6],[9,6]]},{route:[[12,6]],face:Math.PI}]},
+
+{name:'Der Mehlsack',label:'Schwer',diff:3,w:20,h:13,
+ brief:'Ein Wächter steht im einzigen Durchgang der Mauer. Betäuben kann ihn nur, wer ihn festhält und gleichzeitig zuschlägt – also beide. Danach warten Glocke und Mehlsack.',
+ task:'Den Wächter im Durchgang betäuben (beide in Reichweite), dann beide Streiche ausführen und zum Ausgang.',
+ ops:[['fill',1,1,18,1,','],['fill',1,11,18,1,','],['fill',1,1,1,11,','],['fill',18,1,1,11,','],
+      ['fill',10,1,1,5,'#'],['fill',10,7,1,5,'#'],['fill',10,6,1,1,','],
+      ['fill',3,4,2,2,'b'],['fill',4,7,2,2,'c'],['fill',13,3,3,2,'#'],['fill',12,9,2,2,'T'],['fill',14,8,3,1,'b']],
+ start:{max:[2,10],moritz:[3,10]},
+ targets:[{x:17,y:4,icon:'glocke',label:'Glocke'},{x:16,y:10,icon:'sack',label:'Mehlsack'}],
+ plates:[],exit:[16,11],
+ guards:[{route:[[10,6]],face:0},{route:[[1,1],[1,11]]},{route:[[6,1],[6,11]]},{route:[[12,1],[17,1]]},{route:[[14,10]],face:Math.PI/2}]},
+
+{name:'Die Mühle',label:'Sehr schwer',diff:4,w:22,h:14,
+ brief:'Die letzte Mühle ist die härteste Nuss: Ein Wächter am Durchgang, ein Gatter über zwei Druckplatten und drei Streiche auf der anderen Seite.',
+ task:'Wächter im Durchgang betäuben, das Gatter über die Druckplatten öffnen, drei Streiche ausführen, dann zum Ausgang.',
+ ops:[['fill',1,1,10,1,','],['fill',1,6,11,1,','],['fill',1,12,10,1,','],['fill',1,1,1,12,','],
+      ['fill',12,1,1,6,'#'],['fill',12,8,1,5,'#'],['fill',12,7,1,1,','],
+      ['fill',15,1,1,12,'#'],['fill',15,5,1,3,'G'],
+      ['fill',6,2,2,2,'b'],['fill',7,9,3,2,'b'],['fill',2,8,2,1,'c'],['fill',9,3,2,2,'T'],['fill',17,2,3,2,'#'],
+      ['fill',3,4,1,1,'P'],['fill',4,9,1,1,'P']],
+ start:{max:[2,6],moritz:[2,7]},
+ targets:[{x:18,y:5,icon:'banane',label:'Bananenschale'},{x:19,y:9,icon:'stein',label:'Mühlstein'},{x:17,y:11,icon:'sack',label:'Mehlsack'}],
+ plates:[[3,4],[4,9]],exit:[20,12],
+ guards:[{route:[[12,7]],face:0},{route:[[1,1],[1,12]]},{route:[[6,6],[11,6]]},{route:[[16,1],[16,12]]},{route:[[19,7]],face:Math.PI}]}
+];
+
+// ---------- Zustand ----------
+let L=null, S=null, W=0, H=0, OX=0, OY=0;
+let mode='menu', unlocked=1, levelIndex=0, pendingLevel=0;
+let last=performance.now();
+
+// ---------- Hilfsfunktionen ----------
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const rnd=(i,j,k=0)=>{const s=Math.sin(i*127.1+j*311.7+k*74.7)*43758.5453;return s-Math.floor(s)};
+const key=(i,j)=>i+','+j;
+const tileAt=(i,j)=>(i<0||j<0||i>=L.w||j>=L.h)?T.BUILD:L.tiles[j][i];
+const walkable=(i,j)=>!BLOCK.has(tileAt(i,j));
+const cellOf=o=>[Math.floor(o.x),Math.floor(o.y)];
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const P=(x,y,z=0)=>[OX+(x-y)*TW/2, OY+(x+y)*TH/2-z*ZS];   // Welt -> Bildschirm (schräge Ansicht)
+const quad=(i,j,z=0)=>[P(i,j,z),P(i+1,j,z),P(i+1,j+1,z),P(i,j+1,z)];
+
+function poly(pts,fill,stroke){
+  g.beginPath();
+  pts.forEach((p,k)=>k?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));
+  g.closePath();
+  if(fill){g.fillStyle=fill;g.fill();}
+  if(stroke){g.strokeStyle=stroke;g.lineWidth=1;g.stroke();}
+}
+function circ(x,y,r,fill){g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fillStyle=fill;g.fill();}
+function ell(x,y,rx,ry,fill){g.beginPath();g.ellipse(x,y,rx,ry,0,0,Math.PI*2);g.fillStyle=fill;g.fill();}
+function txt(s,x,y,size,color){g.font=`bold ${size}px Georgia,serif`;g.fillStyle=color;g.textAlign='center';g.fillText(s,x,y);}
+function say(msg){S.toast=msg;S.toastT=3.5;}
+
+// ---------- Pfadsuche (4-Richtungen, Gitter) ----------
+function bfs(from,to,blocked){
+  if(!walkable(to[0],to[1])) return null;
+  if(from[0]===to[0]&&from[1]===to[1]) return [];
+  const prev=new Map([[key(from[0],from[1]),null]]);
+  const q=[from];
+  for(let h=0;h<q.length;h++){
+    const [i,j]=q[h];
+    for(const [di,dj] of DIRS){
+      const ni=i+di, nj=j+dj, k=key(ni,nj);
+      if(prev.has(k)||!walkable(ni,nj)||(blocked&&blocked.has(k))) continue;
+      prev.set(k,[i,j]); q.push([ni,nj]);
+    }
+  }
+  if(!prev.has(key(to[0],to[1]))) return null;
+  const out=[]; let cur=to;
+  while(key(cur[0],cur[1])!==key(from[0],from[1])){ out.push(cur); cur=prev.get(key(cur[0],cur[1])); }
+  return out.reverse();
+}
+function loopPath(route){
+  const out=[];
+  for(let k=0;k<route.length;k++){
+    const seg=bfs(route[k],route[(k+1)%route.length],null);
+    if(!seg) throw new Error('Route nicht begehbar: '+route[k]);
+    out.push(...seg);
+  }
+  return out;
+}
+
+// ---------- Level aufbauen ----------
+function buildLevel(def){
+  const tiles=[];
+  for(let j=0;j<def.h;j++){
+    tiles.push([]);
+    for(let i=0;i<def.w;i++){
+      const edge=i===0||j===0||i===def.w-1||j===def.h-1;
+      tiles[j].push(edge?T.BUILD:T.GRASS);
+    }
+  }
+  for(const [, x, y, w, h, ch] of def.ops)
+    for(let j=y;j<y+h;j++) for(let i=x;i<x+w;i++)
+      if(i>0&&j>0&&i<def.w-1&&j<def.h-1) tiles[j][i]=CH[ch];
+  tiles[def.exit[1]][def.exit[0]]=T.EXIT;
+  for(const [x,y] of def.plates) tiles[y][x]=T.PLATE;
+  const gates=[];
+  for(let j=0;j<def.h;j++) for(let i=0;i<def.w;i++) if(tiles[j][i]===T.GATE) gates.push([i,j]);
+  return {...def, tiles, gates, gateOpen:false,
+          range:4.2+def.diff*0.7, speed:1.0+def.diff*0.25, rate:0.4+def.diff*0.18};
+}
+
+function makeGuard(gd){
+  const r=gd.route, s=r[0], face=gd.face??0;
+  const G={x:s[0]+.5,y:s[1]+.5,route:r,face,baseFace:face,state:'patrol',down:false,
+           path:null,pi:0,invPath:[],invT:0,sweep:rnd(s[0],s[1])*6,t:0,moving:false};
+  if(r.length>1) G.path=loopPath(r);
+  return G;
+}
+
+function layout(){
+  W=(L.w+L.h)*TW/2+PAD*2;
+  H=(L.w+L.h)*TH/2+PAD*2+70;
+  OX=L.h*TW/2+PAD;
+  OY=PAD+70;
+  C.width=W*SCALE; C.height=H*SCALE;
+}
+
+function startLevel(idx){
+  levelIndex=idx;
+  L=buildLevel(LEVELS[idx]);
+  const mk=(name,pos,color,hair)=>({name,x:pos[0]+.5,y:pos[1]+.5,color,hair,crouch:false,path:[],walk:0,face:0.8,moving:false});
+  S={t:0,sel:0,
+     chars:[mk('Max',L.start.max,'#b8432f','#2b1d12'), mk('Moritz',L.start.moritz,'#3e6c9e','#8a5a2a')],
+     guards:L.guards.map(makeGuard),
+     alert:0, pranks:new Set(), whistleCd:0, noise:null, toast:'', toastT:0};
+  layout();
+  mode='play';
+  $('overlay').hidden=true;
+  syncButtons();
+}
+
+// ---------- Bewegung ----------
+// Bewegt Objekt o Richtung Zelle cell; true, wenn angekommen.
+function stepToward(o,cell,speed,dt){
+  const tx=cell[0]+.5, ty=cell[1]+.5, dx=tx-o.x, dy=ty-o.y, d=Math.hypot(dx,dy), sp=speed*dt;
+  if(d<=sp){o.x=tx;o.y=ty;return true;}
+  o.x+=dx/d*sp; o.y+=dy/d*sp; o.face=Math.atan2(dy,dx); o.moving=true;
+  return false;
+}
+function updateChar(c,dt){
+  c.moving=false;
+  if(!c.path.length) return;
+  if(stepToward(c,c.path[0],c.crouch?1.4:2.4,dt)) c.path.shift();
+  c.walk+=dt*11;
+}
+function updateGuard(G,dt){
+  if(G.down) return;
+  G.t+=dt; G.moving=false;
+  if(G.state==='investigate'){
+    if(G.invPath.length){ if(stepToward(G,G.invPath[0],L.speed*1.3,dt)) G.invPath.shift(); }
+    else {
+      G.invT-=dt; G.face+=Math.sin(G.t*2)*dt*1.5;
+      if(G.invT<=0){ G.state='return'; G.invPath=bfs(cellOf(G),G.route[0],null)||[]; }
+    }
+    return;
+  }
+  if(G.state==='return'){
+    if(G.invPath.length){ if(stepToward(G,G.invPath[0],L.speed,dt)) G.invPath.shift(); }
+    else { G.state='patrol'; G.pi=0; }
+    return;
+  }
+  if(G.path){ if(stepToward(G,G.path[G.pi],L.speed,dt)) G.pi=(G.pi+1)%G.path.length; }
+  else G.face=G.baseFace+Math.sin(G.t*.7+G.sweep)*.7;   // stehende Wächter schwenken
+}
+
+// Pfiff: Wächter in der Nähe gehen nachsehen
+function alertGuards(x,y){
+  const cell=[Math.floor(x),Math.floor(y)];
+  for(const G of S.guards){
+    if(G.down||G.state==='investigate'||Math.hypot(G.x-x,G.y-y)>6) continue;
+    const p=bfs(cellOf(G),cell,null);
+    if(p){G.state='investigate'; G.invPath=p; G.invT=4;}
+  }
+}
+
+// ---------- Sicht ----------
+function los(a,b){
+  const d=Math.hypot(b.x-a.x,b.y-a.y), n=Math.max(2,Math.ceil(d/.2));
+  for(let k=1;k<n;k++){
+    const t=k/n;
+    if(SIGHT.has(tileAt(Math.floor(a.x+(b.x-a.x)*t),Math.floor(a.y+(b.y-a.y)*t)))) return false;
+  }
+  return true;
+}
+function canSee(G,c){
+  if(G.down) return false;
+  const d=Math.hypot(c.x-G.x,c.y-G.y);
+  if(tileAt(...cellOf(c))===T.BUSH && d>1.3) return false;          // im Gebüsch versteckt
+  if(d>L.range*(c.crouch?.6:1)) return false;
+  if(d>1.1){
+    let a=Math.atan2(c.y-G.y,c.x-G.x)-G.face;
+    a=Math.atan2(Math.sin(a),Math.cos(a));
+    if(Math.abs(a)>FOV/2) return false;
+  }
+  return los(G,c);
+}
+
+// ---------- Aktionen ----------
+function select(k){ if(mode!=='play') return; S.sel=k; syncButtons(); }
+
+function doAction(){
+  if(mode!=='play') return;
+  const a=S.chars[S.sel], b=S.chars[1-S.sel];
+  // 1. Wächter betäuben: einer schlägt zu, der andere hält fest
+  for(const G of S.guards){
+    if(G.down||dist(G,a)>1.6) continue;
+    if(dist(G,b)>1.9){ say('Dein Partner muss den Wächter festhalten. Er muss in der Nähe sein.'); return; }
+    const seen=S.guards.some(o=>o!==G&&!o.down&&(canSee(o,a)||canSee(o,b)));
+    G.down=true; G.state='down';
+    if(seen){ S.alert=1; say('Der Streich wurde gesehen!'); }
+    else say('Wächter betäubt. Gut gemacht!');
+    return;
+  }
+  // 2. Streich ausführen: einer handelt, der andere deckt
+  for(let k=0;k<L.targets.length;k++){
+    if(S.pranks.has(k)) continue;
+    const t=L.targets[k];
+    if(Math.hypot(t.x+.5-a.x,t.y+.5-a.y)>1.2) continue;
+    if(dist(a,b)>2.5){ say('Dein Partner muss den Streich decken. Er muss in der Nähe sein.'); return; }
+    S.pranks.add(k);
+    say(`Streich gelungen: ${t.label}!`);
+    return;
+  }
+  // 3. Ausgang
+  if(Math.hypot(a.x-L.exit[0]-.5,a.y-L.exit[1]-.5)<=1.3){
+    if(S.pranks.size<L.targets.length) say('Erst alle Streiche durchführen.');
+    else say('Dein Partner muss auch am Ausgang stehen.');
+    return;
+  }
+  say('Hier gibt es nichts zu tun.');
+}
+
+function toggleDuck(){ if(mode!=='play') return; const c=S.chars[S.sel]; c.crouch=!c.crouch; syncButtons(); }
+
+function whistle(){
+  if(mode!=='play'||S.whistleCd>0) return;
+  const c=S.chars[S.sel];
+  S.whistleCd=6; S.noise={x:c.x,y:c.y,t:1.4};
+  alertGuards(c.x,c.y);
+  say('Pfiff! Die Wächter horchen auf.');
+}
+
+function onTap(lx,ly){
+  if(mode!=='play') return;
+  for(let k=0;k<2;k++){                                  // Figur angetippt?
+    const [sx,sy]=P(S.chars[k].x,S.chars[k].y);
+    if(Math.hypot(lx-sx,ly-(sy-14))<22){ select(k); return; }
+  }
+  const u=(lx-OX)/(TW/2), v=(ly-OY)/(TH/2);              // Bildschirm -> Welt
+  const cell=[Math.floor((u+v)/2), Math.floor((v-u)/2)];
+  if(cell[0]<0||cell[1]<0||cell[0]>=L.w||cell[1]>=L.h) return;
+  const c=S.chars[S.sel];
+  const blocked=new Set(S.guards.filter(G=>!G.down).map(G=>key(Math.floor(G.x),Math.floor(G.y))));
+  const path=bfs(cellOf(c),cell,blocked);
+  if(!path){ say(walkable(cell[0],cell[1])?'Ein Wächter steht im Weg.':'Dort kommt man nicht hin.'); return; }
+  c.path=path;
+}
+
+// ---------- Spielregeln pro Frame ----------
+function checkPlates(){
+  const on=p=>S.chars.some(c=>{const q=cellOf(c);return q[0]===p[0]&&q[1]===p[1];});
+  if(on(L.plates[0])&&on(L.plates[1])){
+    L.gateOpen=true;
+    for(const [x,y] of L.gates) L.tiles[y][x]=T.PATH;
+    say('Das Gatter öffnet sich! Der Weg ist frei.');
+  }
+}
+const atExit=c=>Math.hypot(c.x-L.exit[0]-.5,c.y-L.exit[1]-.5)<=1.3;
+
+function update(dt){
+  S.t+=dt;
+  S.whistleCd=Math.max(0,S.whistleCd-dt);
+  if(S.noise){ S.noise.t-=dt; if(S.noise.t<=0) S.noise=null; }
+  if(S.toastT>0) S.toastT-=dt;
+  S.chars.forEach(c=>updateChar(c,dt));
+  let seen=false;
+  for(const G of S.guards){
+    updateGuard(G,dt);
+    if(!G.down&&S.chars.some(c=>canSee(G,c))) seen=true;
+  }
+  S.alert=clamp(S.alert+(seen?dt*L.rate:-dt*.5),0,1);
+  if(!L.gateOpen&&L.plates.length===2) checkPlates();
+  if(S.alert>=1) return lost();
+  if(S.pranks.size===L.targets.length&&S.chars.every(atExit)) return won();
+  syncButtons();
+  updateHud();
+}
+
+// ---------- Menüs ----------
+function showPanel(html){ $('panel').innerHTML=html; $('overlay').hidden=false; }
+
+function showMenu(){
+  mode='menu';
+  let html=`<h2>Mühlenstreiche</h2><p>Schleiche mit Max und Moritz durch die Mühle. Ein Streich gelingt nur im Team: Einer lenkt ab, deckt den anderen oder hält einen Wächter fest, während der andere handelt.</p><div class="levels">`;
+  LEVELS.forEach((lv,k)=>{
+    html+=`<button data-lv="${k}" ${k>=unlocked?'disabled':''}>${k+1}. ${lv.name} <span class="diff">· ${lv.label}</span></button>`;
+  });
+  html+=`</div><p>Auf den Boden tippen lässt die gewählte Figur laufen, Figur antippen wählt sie aus. <b>Aktion</b> betäubt Wächter, führt Streiche aus und bringt euch zum Ausgang. <b>Pfeifen</b> lockt Wächter an.</p>`;
+  showPanel(html);
+}
+
+function briefing(k){
+  pendingLevel=k; mode='brief';
+  const lv=LEVELS[k];
+  showPanel(`<h2>${k+1}. ${lv.name}</h2><p><b>Schwierigkeit:</b> ${lv.label}</p><p>${lv.brief}</p><p><b>Auftrag:</b> ${lv.task}</p><p><button id="go">Los geht’s</button> <button id="menu2">Zurück</button></p>`);
+}
+
+function won(){
+  mode='won';
+  const last=levelIndex===LEVELS.length-1;
+  unlocked=Math.min(LEVELS.length,Math.max(unlocked,levelIndex+2));
+  showPanel(`<h2>Streich geschafft!</h2><p>${last?'Alle Streiche sind gelungen. Max und Moritz entkommen lachend, und der Müller grübelt noch heute.':'Beide sind unbemerkt entkommen. Auf zum nächsten Streich!'}</p><p><button id="next">${last?'Von vorn':'Weiter'}</button> <button id="menu2">Levelauswahl</button></p>`);
+}
+
+function lost(){
+  mode='lost';
+  showPanel(`<h2>Erwischt!</h2><p>Der Müller schimpft und jagt euch mit seinem Besen vom Hof.</p><p><button id="retry">Nochmal</button> <button id="menu2">Levelauswahl</button></p>`);
+}
+
+function syncButtons(){
+  if(!S) return;
+  const c=S.chars[S.sel];
+  $('max').classList.toggle('active',S.sel===0);
+  $('moritz').classList.toggle('active',S.sel===1);
+  $('hide').classList.toggle('active',c.crouch);
+  $('act').disabled=mode!=='play';
+  $('whistle').disabled=S.whistleCd>0;
+}
+
+function updateHud(){
+  const lv=LEVELS[levelIndex];
+  $('status').textContent=`${levelIndex+1}/${LEVELS.length} · ${lv.name} · ${lv.label}`;
+  $('alertfill').style.width=(S.alert*100).toFixed(0)+'%';
+  const parts=[`Streiche offen: ${L.targets.length-S.pranks.size}`];
+  if(L.plates.length) parts.push(L.gateOpen?'Gatter offen':'Beide Druckplatten besetzen');
+  parts.push('Beide zum Ausgang');
+  const toast=S.toastT>0?S.toast:'&nbsp;';
+  $('objectives').innerHTML=`<b>${toast}</b><br>${parts.join(' · ')}`;
+}
+
+// ---------- Zeichnen ----------
+function drawGround(i,j){
+  const t=tileAt(i,j), r=rnd(i,j), cx=0;
+  let c;
+  if(t===T.PATH) c=`hsl(${34+r*8},${34+r*8}%,${56+r*8}%)`;
+  else if(t===T.WATER) c=`hsl(${202+r*8},${48+r*8}%,${30+r*6}%)`;
+  else if(t===T.PLATE) c=`hsl(30,${12+r*6}%,${54+r*8}%)`;
+  else if(t===T.EXIT) c=`hsl(${118+r*6},${34+r*6}%,${40+r*6}%)`;
+  else if(t===T.BUILD) c=`hsl(28,14%,${30+r*6}%)`;
+  else c=`hsl(${92+r*12},${32+r*10}%,${30+r*8}%)`;
+  poly(quad(i,j),c);
+
+  const [cx2,cy2]=P(i+.5,j+.5);
+  if(t===T.GRASS||t===T.BUSH||t===T.TREE||t===T.CRATE||t===T.GATE){
+    for(let k=0;k<4;k++){
+      const [x,y]=P(i+.15+rnd(i,j,k+7)*.7, j+.15+rnd(i,j,k+11)*.7);
+      g.fillStyle=`rgba(40,70,30,${.25+rnd(i,j,k)*.3})`; g.fillRect(x,y,2,1);
+    }
+  }
+  if(t===T.PATH){
+    for(let k=0;k<3;k++){
+      const [x,y]=P(i+.2+rnd(i,j,k)*.6, j+.2+rnd(i,j,k+4)*.6);
+      circ(x,y,1.2,'rgba(90,70,40,.35)');
+    }
+  }
+  if(t===T.WATER){
+    const w=Math.sin(S.t*2+i*1.7+j*.9);
+    g.strokeStyle='rgba(210,235,255,.35)'; g.lineWidth=1;
+    g.beginPath(); g.moveTo(cx2-10,cy2+w*2); g.quadraticCurveTo(cx2,cy2-2+w*2,cx2+10,cy2+w*2); g.stroke();
+  }
+  if(t===T.PLATE){
+    const idx=L.plates.findIndex(p=>p[0]===i&&p[1]===j);
+    const occupied=S.chars.some(c=>{const q=cellOf(c);return q[0]===i&&q[1]===j;});
+    g.strokeStyle=occupied?'#9bf0a0':'#f1e08a'; g.lineWidth=2;
+    g.beginPath(); g.ellipse(cx2,cy2,14,7,0,0,Math.PI*2); g.stroke();
+    txt(String(idx+1),cx2,cy2+4,10,'#3d2c17');
+  }
+  if(t===T.EXIT){
+    const pulse=.5+.5*Math.sin(S.t*3);
+    poly(quad(i,j),`rgba(160,255,160,${.15+pulse*.15})`);
+    txt('AUSGANG',cx2,cy2+4,9,'#e8ffe0');
+  }
+  poly(quad(i,j),null,'rgba(0,0,0,.14)');
+}
+
+function drawBuilding(i,j){
+  const edge=i===0||j===0||i===L.w-1||j===L.h-1;
+  const h=edge?1.2:1.9;
+  poly([P(i,j+1,0),P(i+1,j+1,0),P(i+1,j+1,h),P(i,j+1,h)], edge?'#6e6250':'#8a7a60');
+  poly([P(i+1,j,0),P(i+1,j+1,0),P(i+1,j+1,h),P(i+1,j,h)], edge?'#5a5040':'#6d5f48');
+  if(!edge){
+    for(let k=0;k<2;k++){
+      const x0=i+.25+k*.45;
+      poly([P(x0,j+1,.7),P(x0+.2,j+1,.7),P(x0+.2,j+1,1.2),P(x0,j+1,1.2)],'#2a2620');
+    }
+    poly([P(i+1,j+.25,.7),P(i+1,j+.45,.7),P(i+1,j+.45,1.2),P(i+1,j+.25,1.2)],'#2a2620');
+  }
+  poly(quad(i,j,h), edge?'#6d5e4a':'#8c4a35','rgba(0,0,0,.25)');
+  for(let k=1;k<4;k++){
+    const [x1,y1]=P(i+k/4,j,h), [x2,y2]=P(i+k/4,j+1,h);
+    g.strokeStyle='rgba(40,20,10,.25)'; g.beginPath(); g.moveTo(x1,y1); g.lineTo(x2,y2); g.stroke();
+  }
+}
+
+function drawCrate(i,j){
+  const h=.7;
+  poly([P(i,j+1,0),P(i+1,j+1,0),P(i+1,j+1,h),P(i,j+1,h)],'#5e3f22');
+  poly([P(i+1,j,0),P(i+1,j+1,0),P(i+1,j+1,h),P(i+1,j,h)],'#7a5230');
+  poly(quad(i,j,h),'#a8763f','rgba(40,20,10,.5)');
+  const [x1,y1]=P(i,j,h), [x2,y2]=P(i+1,j+1,h);
+  g.strokeStyle='rgba(60,30,10,.6)'; g.beginPath(); g.moveTo(x1,y1); g.lineTo(x2,y2); g.stroke();
+}
+
+function drawTree(i,j){
+  const [sx,sy]=P(i+.5,j+.5), r=rnd(i,j,2);
+  ell(sx+6,sy+2,22,9,'rgba(0,0,0,.25)');
+  rect(sx-3,sy-16,6,18,'#5a3c24');
+  const dark=`hsl(${100+r*15},40%,${20+r*4}%)`, mid=`hsl(${98+r*20},44%,${28+r*6}%)`, light=`hsl(${95+r*20},46%,${38+r*6}%)`;
+  circ(sx,sy-34,22,dark); circ(sx-11,sy-28,14,mid); circ(sx+11,sy-28,15,mid);
+  circ(sx,sy-42,15,light); circ(sx-4,sy-40,6,'rgba(200,240,160,.25)');
+}
+function rect(x,y,w,h,fill){ g.fillStyle=fill; g.fillRect(x,y,w,h); }
+
+function drawBush(i,j){
+  const [sx,sy]=P(i+.5,j+.5);
+  ell(sx,sy+2,20,8,'rgba(0,0,0,.2)');
+  circ(sx-8,sy-4,11,'#2f5a2a'); circ(sx+7,sy-5,12,'#2d5528');
+  circ(sx,sy-10,11,'#3a6d33'); circ(sx-2,sy-8,5,'#4d8a40');
+}
+
+function drawGate(i,j){
+  g.strokeStyle='#7a5530'; g.lineWidth=2.5;
+  for(const [x,y] of [P(i+.05,j+.5),P(i+.95,j+.5),P(i+.5,j+.05),P(i+.5,j+.95)]){
+    g.beginPath(); g.moveTo(x,y); g.lineTo(x,y-27); g.stroke();
+  }
+  g.lineWidth=2;
+  const a=P(i+.05,j+.5,.8), b=P(i+.95,j+.5,.8), c=P(i+.5,j+.05,.8), d=P(i+.5,j+.95,.8);
+  g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.moveTo(...c); g.lineTo(...d); g.stroke();
+}
+
+function drawTall(i,j){
+  const t=tileAt(i,j);
+  if(t===T.BUILD) drawBuilding(i,j);
+  else if(t===T.TREE) drawTree(i,j);
+  else if(t===T.CRATE) drawCrate(i,j);
+  else if(t===T.GATE) drawGate(i,j);
+  else if(t===T.BUSH) drawBush(i,j);
+}
+
+function drawTarget(t,k){
+  const [x,y]=P(t.x+.5,t.y+.5), done=S.pranks.has(k);
+  ell(x,y+3,12,5,'rgba(0,0,0,.3)');
+  if(!done){
+    g.strokeStyle=`rgba(255,230,120,${.5+.4*Math.sin(S.t*4)})`; g.lineWidth=2;
+    g.beginPath(); g.ellipse(x,y,16,8,0,0,Math.PI*2); g.stroke();
+  }
+  switch(t.icon){
+    case 'banane': g.strokeStyle='#e8c02a'; g.lineWidth=5; g.beginPath(); g.arc(x,y-12,12,.3,2.8); g.stroke(); break;
+    case 'stein': ell(x,y-5,11,8,'#8a8f8c'); ell(x-3,y-8,4,3,'#b5bbb7'); break;
+    case 'sack': ell(x,y-9,10,12,'#e6dcc0'); rect(x-4,y-22,8,4,'#7a5a34'); break;
+    case 'glocke':
+      g.fillStyle='#d9a52b'; g.beginPath(); g.moveTo(x-9,y-4); g.quadraticCurveTo(x,y-26,x+9,y-4); g.closePath(); g.fill();
+      rect(x-10,y-4,20,3,'#7a5a1a'); circ(x,y-1,2.5,'#7a5a1a'); break;
+  }
+  if(done) txt('✓',x,y-30,16,'#9bf0a0');
+}
+
+function drawGuard(G){
+  const [sx,sy]=P(G.x,G.y);
+  if(G.down){
+    ell(sx,sy,14,6,'rgba(0,0,0,.3)');
+    ell(sx,sy-3,12,5,'#5b5a3f');
+    txt('z z',sx,sy-14,11,'#e8e0b0');
+    return;
+  }
+  const bob=G.moving?Math.sin(G.t*12)*1.2:0, sw=G.moving?Math.sin(G.t*12)*3:0;
+  ell(sx,sy,11,5,'rgba(0,0,0,.35)');
+  rect(sx-4+sw,sy-10,3,10,'#2e2a20'); rect(sx+1-sw,sy-10,3,10,'#2e2a20');
+  rect(sx-6,sy-24+bob,12,15,'#6a6548');
+  rect(sx-6,sy-18+bob,12,2,'#4a4632');
+  circ(sx,sy-29+bob,5.5,'#d9a877');
+  ell(sx,sy-34+bob,7,4,'#3a3a2a');
+  g.strokeStyle='#2a2318'; g.lineWidth=2; g.beginPath();
+  g.moveTo(sx+Math.cos(G.face)*2,sy-18+bob);
+  g.lineTo(sx+Math.cos(G.face)*12,sy-18+bob+Math.sin(G.face)*2);
+  g.stroke();
+  if(G.state==='investigate') txt('?',sx,sy-42,14,'#ffd166');
+}
+
+function drawChar(c,k){
+  const [sx,sy]=P(c.x,c.y);
+  const hidden=tileAt(...cellOf(c))===T.BUSH;
+  g.save();
+  if(hidden) g.globalAlpha=.6;
+  const s=c.crouch?.7:1, bob=c.moving?Math.sin(c.walk)*1.2:0, sw=c.moving?Math.sin(c.walk)*3:0;
+  if(k===S.sel){
+    g.strokeStyle='#fff1a8'; g.lineWidth=2; g.beginPath(); g.ellipse(sx,sy,16,7,0,0,Math.PI*2); g.stroke();
+  }
+  ell(sx,sy,10*s,5*s,'rgba(0,0,0,.35)');
+  rect(sx-4*s+sw,sy-10*s,3.5*s,10*s,'#2a2118');
+  rect(sx+.5*s-sw,sy-10*s,3.5*s,10*s,'#2a2118');
+  rect(sx-6*s,sy-24*s+bob,12*s,15*s,c.color);
+  rect(sx-8*s,sy-22*s+bob,3*s,11*s,c.color);
+  rect(sx+5*s,sy-22*s+bob,3*s,11*s,c.color);
+  circ(sx,sy-29*s+bob,5.5*s,'#e6b58a');
+  g.fillStyle=c.hair; g.beginPath();
+  if(c.name==='Max'){
+    g.arc(sx,sy-30*s+bob,6*s,Math.PI,0);
+  } else {
+    g.moveTo(sx-5*s,sy-31*s+bob); g.lineTo(sx-1*s,sy-40*s+bob); g.lineTo(sx+2*s,sy-31*s+bob);
+    g.lineTo(sx+5*s,sy-38*s+bob); g.lineTo(sx+5*s,sy-30*s+bob);
+  }
+  g.fill();
+  circ(sx+Math.cos(c.face)*2*s,sy-29*s+bob+Math.sin(c.face)*.5,1,'#2a1d14');
+  txt(c.name,sx,sy-46*s,10,'#fff4c4');
+  g.restore();
+}
+
+function drawCone(G){
+  if(G.down) return;
+  const steps=14, pts=[P(G.x,G.y)];
+  for(let k=0;k<=steps;k++){
+    const a=G.face-FOV/2+FOV*k/steps;
+    let reach=.2;
+    for(let r=.2;r<=L.range;r+=.1){
+      const x=G.x+Math.cos(a)*r, y=G.y+Math.sin(a)*r;
+      if(SIGHT.has(tileAt(Math.floor(x),Math.floor(y)))) break;
+      reach=r;
+    }
+    pts.push(P(G.x+Math.cos(a)*reach,G.y+Math.sin(a)*reach));
+  }
+  poly(pts, G.state==='investigate'?'rgba(255,170,60,.22)':'rgba(255,240,140,.15)','rgba(255,240,140,.25)');
+}
+
+function drawNoise(){
+  const [x,y]=P(S.noise.x,S.noise.y), r=(1.4-S.noise.t)*40+6;
+  g.strokeStyle=`rgba(255,255,220,${S.noise.t/1.4*.6})`; g.lineWidth=2;
+  g.beginPath(); g.ellipse(x,y,r,r/2,0,0,Math.PI*2); g.stroke();
+}
+
+function draw(){
+  g.setTransform(SCALE,0,0,SCALE,0,0);
+  g.clearRect(0,0,W,H);
+  const sky=g.createLinearGradient(0,0,0,H);
+  sky.addColorStop(0,'#2b3a2c'); sky.addColorStop(1,'#16201a');
+  g.fillStyle=sky; g.fillRect(0,0,W,H);
+
+  for(let j=0;j<L.h;j++) for(let i=0;i<L.w;i++) drawGround(i,j);
+  for(const G of S.guards) drawCone(G);
+  if(S.noise) drawNoise();
+
+  const objs=[];
+  for(let j=0;j<L.h;j++) for(let i=0;i<L.w;i++)
+    if(TALL.has(tileAt(i,j))) objs.push({d:i+j+1,f:()=>drawTall(i,j)});
+  L.targets.forEach((t,k)=>objs.push({d:t.x+t.y+1.4,f:()=>drawTarget(t,k)}));
+  S.guards.forEach(G=>objs.push({d:G.x+G.y,f:()=>drawGuard(G)}));
+  S.chars.forEach((c,k)=>objs.push({d:c.x+c.y,f:()=>drawChar(c,k)}));
+  objs.sort((a,b)=>a.d-b.d).forEach(o=>o.f());
+
+  const vg=g.createRadialGradient(W/2,H/2,H*.35,W/2,H/2,H*.85);
+  vg.addColorStop(0,'rgba(0,0,0,0)'); vg.addColorStop(1,'rgba(5,12,8,.5)');
+  g.fillStyle=vg; g.fillRect(0,0,W,H);
+  if(S.alert>.05){ g.fillStyle=`rgba(180,30,20,${S.alert*.25})`; g.fillRect(0,0,W,H); }
+}
+
+// ---------- Schleife & Eingaben ----------
+function frame(now){
+  const dt=Math.min(.05,Math.max(0,(now-last)/1000));
+  last=now;
+  if(mode==='play') update(dt);
+  if(L&&S) draw();
+  requestAnimationFrame(frame);
+}
+
+C.addEventListener('pointerdown',e=>{
+  const r=C.getBoundingClientRect();
+  onTap((e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height);
+});
+$('max').onclick=()=>select(0);
+$('moritz').onclick=()=>select(1);
+$('act').onclick=doAction;
+$('hide').onclick=toggleDuck;
+$('whistle').onclick=whistle;
+$('menu').onclick=showMenu;
+$('panel').addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b) return;
+  if(b.dataset.lv!==undefined) briefing(+b.dataset.lv);
+  else if(b.id==='go') startLevel(pendingLevel);
+  else if(b.id==='retry') startLevel(levelIndex);
+  else if(b.id==='next') startLevel((levelIndex+1)%LEVELS.length);
+  else if(b.id==='menu2') showMenu();
+});
+addEventListener('keydown',e=>{
+  if(mode!=='play') return;
+  const k=e.key.toLowerCase();
+  if(k==='1') select(0);
+  else if(k==='2') select(1);
+  else if(k==='e') doAction();
+  else if(k===' '){ e.preventDefault(); toggleDuck(); }
+  else if(k==='q') whistle();
+});
+
+showMenu();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
