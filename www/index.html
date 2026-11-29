@@ -59,6 +59,7 @@ button:disabled{opacity:.4}
       <button id="act">Aktion [E]</button>
       <button id="hide">Ducken [Leertaste]</button>
       <button id="whistle">Pfeifen [Q]</button>
+      <button id="throw">Werfen [R]</button>
       <button id="follow">Folgen [F]</button>
       <button id="menu">Levelauswahl</button>
     </div>
@@ -176,6 +177,7 @@ const LEVELS=[
 let L=null, S=null, mode='menu', unlocked=1, levelIndex=0, pendingLevel=0, last=performance.now();
 let OX=0, OY=0, MW=0, MH=0;
 const IMG={};
+const VILLAGE=new Image(); VILLAGE.src='assets/village.jpg';
 (function loadArt(){ const im=new Image(); im.onload=()=>{ const c=document.createElement('canvas'); c.width=im.naturalWidth; c.height=im.naturalHeight; c.getContext('2d').drawImage(im,0,0); IMG.level1=c; }; im.src='assets/level1-village.jpg'; })();
 let cam={x:0,y:0}, followOn=true, drag=null;
 const SPR=new Map();
@@ -252,14 +254,43 @@ function bfs(from,to,blocked,swim=false){
   while(key(cur[0],cur[1])!==key(from[0],from[1])){ out.push(cur); cur=prev.get(key(cur[0],cur[1])); }
   return out.reverse();
 }
+// Gerade Verbindung zwischen zwei Punkten frei? (Proben entlang der Linie)
+function clearLine(ax,ay,bx,by,swim){
+  const d=Math.hypot(bx-ax,by-ay), n=Math.max(2,Math.ceil(d/.12));
+  for(let k=0;k<=n;k++){
+    const t=k/n, i=Math.floor(ax+(bx-ax)*t), j=Math.floor(ay+(by-ay)*t);
+    if(!(walkable(i,j)||(swim&&tileAt(i,j)===T.WATER))) return false;
+  }
+  return true;
+}
+// Zellpfad -> Wegpunkte in Zellmitte; Zwischenpunkte fallen weg, wenn die gerade Linie frei ist
+function toPoints(cells,from,swim=false){
+  const pts=cells.map(c=>[c[0]+.5,c[1]+.5]);
+  if(!pts.length) return [];
+  let ax=from?from[0]:pts[0][0], ay=from?from[1]:pts[0][1];
+  const out=[]; let i=0;
+  while(i<pts.length){
+    let j=pts.length-1;
+    while(j>i && !clearLine(ax,ay,pts[j][0],pts[j][1],swim)) j--;
+    out.push(pts[j]); ax=pts[j][0]; ay=pts[j][1]; i=j+1;
+  }
+  return out;
+}
+// Rundweg: jede Strecke einzeln glätten, damit die Route nicht zu einem Punkt zusammenfällt.
+// Gibt die Wegpunkte und die Indizes der Routenpunkte (Haltepunkte) zurück.
 function loopPath(route){
-  const out=[];
+  const pts=[], stops=[];
+  let last=null;
   for(let k=0;k<route.length;k++){
     const seg=bfs(route[k],route[(k+1)%route.length],null);
     if(!seg) throw new Error('Route nicht begehbar: '+route[k]);
-    out.push(...seg);
+    if(!seg.length) continue;
+    const part=toPoints(seg,last);
+    pts.push(...part); last=part[part.length-1];
+    stops.push(pts.length-1);
   }
-  return out;
+  pts.stops=stops;
+  return pts;
 }
 
 // ================= Level aufbauen =================
@@ -660,6 +691,7 @@ function drawHuman(c,o){
 
   const coat=o.art?artwork[o.type+'-coat']:null;                       // Bildvorlagen nur für Porträts
   if(coat?.naturalWidth && !pal.hat)c.drawImage(coat,sx-7.5,sy-1,15,hy-sy+2);
+  if(!pal.hat){ c.fillStyle=pal.hair; c.beginPath(); c.arc(hcx-rH*.6,hcy+1.2,rH*.42,0,Math.PI*2); c.fill(); }   // Haaransatz hinter dem Gesicht
   ell(c,sx+.2,hy-rH*.2-4.4,rH*.7,1.3,'rgba(70,35,18,.35)');   // Kinnschatten verbindet Kopf und Hals
   // Kopf
   if(o.hitStars){ for(let k=0;k<3;k++){ const a=(o.t||0)*4+k*2.1; star(c,hcx+Math.cos(a)*(rH+2.5),hcy-rH-1+Math.sin(a)*1.2,1.1,'#ffd34a'); } }
@@ -691,7 +723,6 @@ function drawHuman(c,o){
     rect(c,hcx-7.2,hcy-rH*.6,14.4,1.1,'#1d1b15');
     circ(c,hcx,hcy-rH*.62,.6,'#c9a13a');
   } else {                                              // Schirmmütze
-    c.fillStyle=pal.hair; c.beginPath(); c.arc(hcx-rH*.6,hcy+1.2,rH*.42,0,Math.PI*2); c.fill();
     c.beginPath(); c.arc(hcx,hcy-.4,rH+.5,Math.PI*1.0,Math.PI*2.0); c.lineTo(hcx+rH+.5,hcy-rH*.35); c.lineTo(hcx-rH-.5,hcy-rH*.35); c.closePath();
     const cg=c.createLinearGradient(hcx,hcy-rH-1,hcx,hcy); cg.addColorStop(0,pal.cap); cg.addColorStop(1,pal.capD);
     c.fillStyle=cg; c.fill(); c.strokeStyle=INK; c.lineWidth=.45; c.stroke();
@@ -739,7 +770,7 @@ function moveTo(o,tx,ty,budget){
 function walkPath(o,path,speed,dt){
   const total=speed*dt; let budget=total; o.moving=false;
   while(path.length && budget>1e-9){
-    const c=path[0], tx=c[0]+.5, ty=c[1]+.5;
+    const c=path[0], tx=c[0], ty=c[1];
     const used=moveTo(o,tx,ty,budget); budget-=used;
     if(used>1e-9) o.moving=true;
     if(o.x===tx && o.y===ty) path.shift(); else break;
@@ -750,7 +781,7 @@ function walkPath(o,path,speed,dt){
 function walkLoop(o,path,idx,speed,dt){
   const total=speed*dt; let budget=total; o.moving=false;
   while(budget>1e-9){
-    const c=path[idx], tx=c[0]+.5, ty=c[1]+.5;
+    const c=path[idx], tx=c[0], ty=c[1];
     const used=moveTo(o,tx,ty,budget); budget-=used;
     if(used>1e-9) o.moving=true;
     if(o.x===tx && o.y===ty){ if(path.length<=1) break; idx=(idx+1)%path.length; } else break;
@@ -779,7 +810,13 @@ function updateGuardState(G,dt){
   if(G.state==='investigate'){
     if(G.invPath.length){ walkPath(G,G.invPath,L.speed*1.3,dt); }
     else { G.invT-=dt; G.face+=Math.sin(G.t*2)*dt*1.5;
-      if(G.invT<=0){ G.state='return'; G.invPath=bfs(cellOf(G),G.route[0],null)||[]; } }
+      if(G.invT<=0){ G.state='return'; G.invPath=toPoints(bfs(cellOf(G),G.route[0],null)||[],[G.x,G.y]); } }
+    return;
+  }
+  if(G.state==='wander'){                              // Abstecher in den Hof
+    if(G.invPath.length){ walkPath(G,G.invPath,L.speed*.9,dt); }
+    else { G.stayT-=dt; G.face+=Math.sin(G.t*1.7)*dt*1.2;
+      if(G.stayT<=0){ G.state='return'; G.invPath=toPoints(bfs(cellOf(G),G.route[0],null)||[],[G.x,G.y]); } }
     return;
   }
   if(G.state==='return'){
@@ -787,23 +824,51 @@ function updateGuardState(G,dt){
     else { G.state='patrol'; G.pi=0; }
     return;
   }
-  if(G.path){ G.pi=walkLoop(G,G.path,G.pi,L.speed,dt); }
-  else G.face=G.baseFace+Math.sin(G.t*.7+G.sweep)*.7;   // stehende Wächter schwenken nur den Blick
+  // Patrouille mit gelegentlicher Pause
+  if(G.pauseT>0){ G.pauseT-=dt; G.face=G.faceP+Math.sin(G.t*1.3)*.5; return; }
+  G.nextWander-=dt;
+  if(G.nextWander<=0){
+    G.nextWander=14+Math.random()*20;
+    const p=wanderPath(G);
+    if(p.length){ G.state='wander'; G.invPath=p; G.stayT=2+Math.random()*3; return; }
+  }
+  if(G.path){
+    const before=G.pi;
+    G.pi=walkLoop(G,G.path,G.pi,L.speed,dt);
+    if(G.pi!==before && G.stops.includes(before) && Math.random()<.5){ G.pauseT=1+Math.random()*2.5; G.faceP=G.face; }
+  } else G.face=G.baseFace+Math.sin(G.t*.7+G.sweep)*.7;   // stehende Wächter schwenken den Blick
 }
 function makeGuard(gd){
   const r=gd.route, s=r[0], face=gd.face??0;
-  const G={x:s[0]+.5,y:s[1]+.5,route:r,face,baseFace:face,dir:1,state:'patrol',down:false,
+  const G={x:s[0]+.5,y:s[1]+.5,route:r,face,baseFace:face,dir:1,state:'patrol',down:false,pauseT:0,faceP:face,nextWander:10+Math.random()*12,stayT:0,
            path:null,pi:0,invPath:[],invT:0,sweep:rnd(s[0],s[1])*6,t:0,moving:false,walk:0,hitT:0};
-  if(r.length>1) G.path=loopPath(r);
+  if(r.length>1){ G.path=loopPath(r); G.stops=G.path.stops; }
   return G;
 }
-function alertGuards(x,y){
-  const cell=[Math.floor(x),Math.floor(y)];
+function alertGuards(x,y,r=6){
   for(const G of S.guards){
-    if(G.down||G.state==='investigate'||Math.hypot(G.x-x,G.y-y)>6) continue;
-    const p=bfs(cellOf(G),cell,null);
-    if(p){G.state='investigate'; G.invPath=p; G.invT=4;}
+    if(G.down||G.state==='investigate'||Math.hypot(G.x-x,G.y-y)>r) continue;
+    const cells=bfs(cellOf(G),[Math.floor(x),Math.floor(y)],null);
+    if(cells){ G.state='investigate'; G.invPath=toPoints(cells,[G.x,G.y]); G.invT=4; }
   }
+}
+// Zufälliges Ziel auf dem Hof oder am Weg, 4 bis 12 Felder entfernt
+function wanderPath(G){
+  const start=cellOf(G), dist=new Map([[key(start[0],start[1]),0]]), q=[start], reach=[];
+  for(let h=0;h<q.length;h++){
+    const [i,j]=q[h], d=dist.get(key(i,j));
+    if(d>=12) continue;
+    for(const [di,dj] of DIRS){
+      const ni=i+di, nj=j+dj, k=key(ni,nj);
+      if(dist.has(k)||!walkable(ni,nj)) continue;
+      dist.set(k,d+1); q.push([ni,nj]);
+      if(d+1>=4) reach.push([ni,nj]);
+    }
+  }
+  if(!reach.length) return [];
+  const t=reach[Math.floor(Math.random()*reach.length)];
+  const cells=bfs(start,t,null);
+  return cells?toPoints(cells,[G.x,G.y]):[];
 }
 
 // ================= Sicht =================
@@ -872,6 +937,34 @@ function whistle(){
   alertGuards(c.x,c.y);
   say('Pfiff! Die Büttel horchen auf.');
 }
+function toggleThrow(){
+  if(mode!=='play') return;
+  if(S.chars[S.sel].stones<=0){ say('Keine Steine mehr.'); return; }
+  S.throwMode=!S.throwMode;
+  say(S.throwMode?'Ziel antippen (höchstens 6 Felder weit).':'Werfen abgebrochen.');
+  syncButtons();
+}
+function doThrow(cell){
+  const c=S.chars[S.sel], tx=cell[0]+.5, ty=cell[1]+.5, d=Math.hypot(tx-c.x,ty-c.y);
+  if(d>6){ say('Zu weit zum Werfen. Ziel näher wählen.'); return; }
+  c.stones--; setAct(c,'throw',.55);
+  S.projs.push({x0:c.x,y0:c.y,x1:tx,y1:ty,t:0,dur:.3+d*.06});
+  S.throwMode=false; syncButtons();
+}
+function updateProjs(dt){
+  for(let k=S.projs.length-1;k>=0;k--){
+    const p=S.projs[k]; p.t+=dt;
+    if(p.t>=p.dur){ S.projs.splice(k,1); S.noise={x:p.x1,y:p.y1,t:1.4}; alertGuards(p.x1,p.y1,8); say('Klack! Der Stein fällt zu Boden.'); }
+  }
+}
+function drawProjs(){
+  for(const p of S.projs){
+    const u=Math.min(1,p.t/p.dur), x=p.x0+(p.x1-p.x0)*u, y=p.y0+(p.y1-p.y0)*u;
+    const [sx,sy]=SX(x,y), h=Math.sin(Math.PI*u)*26;
+    ell(g,sx,sy+.5,3,1.2,'rgba(0,0,0,.25)');
+    circ(g,sx,sy-h-2,2.4,'#8a8478');
+  }
+}
 function toggleFollow(){ followOn=!followOn; syncButtons(); }
 
 // Bildschirmpunkt (mit Kamera): Figur auswählen oder Weg setzen
@@ -885,9 +978,11 @@ function onTap(lx,ly){
   const u=(mx-OX)/(TW/2), v=(my-OY)/(TH/2);
   const cell=L.img?[Math.floor(mx/L.cell),Math.floor(my/L.cell)]:[Math.floor((u+v)/2), Math.floor((v-u)/2)];
   if(cell[0]<0||cell[1]<0||cell[0]>=L.w||cell[1]>=L.h) return;
+  if(S.throwMode){ doThrow(cell); return; }
   const c=S.chars[S.sel];
   const blocked=new Set(S.guards.filter(G=>!G.down).map(G=>key(Math.floor(G.x),Math.floor(G.y))));
-  const path=bfs(cellOf(c),cell,blocked,c.dive);
+  const cells=bfs(cellOf(c),cell,blocked,c.dive);
+  const path=cells?toPoints(cells,[c.x,c.y],c.dive):null;
   if(!path){
     if(tileAt(cell[0],cell[1])===T.WATER && !c.dive) say('Wasser! Dafür braucht man Taucherausrüstung.');
     else say(walkable(cell[0],cell[1])?'Ein Büttel steht im Weg.':'Dort kommt man nicht hin.');
@@ -922,6 +1017,7 @@ function update(dt){
   updateCamera(dt);
   if(S.alert>=1) return lost();
   if(S.pranks.size===L.targets.length&&S.chars.every(atExit)) return won();
+  updateProjs(dt);
   S.hudAcc=(S.hudAcc||0)+dt;
   if(S.hudDirty||S.hudAcc>.2){ S.hudAcc=0; S.hudDirty=false; syncButtons(); updateHud(); }
 }
@@ -1021,17 +1117,22 @@ function won(){
   const t=last?'Alle Streiche sind gelungen. Lachend entkommen Max und Moritz, und der Müller grübelt noch heute.':'Beide sind unbemerkt entkommen. Auf zum nächsten Streich!';
   showPanel(`<h2>Streich geschafft!</h2><div class="story" id="story"></div><p><button id="next">${last?'Von vorn':'Weiter'}</button> <button id="menu2">Levelauswahl</button></p>`,t,'mill.jpg');
 }
-function lost(){
-  mode='caught';
-  const panel=$('panel'), video=document.createElement('video');
-  video.src='assets/hofjagd.mp4';video.playsInline=true;video.muted=true;video.style.width='100%';
-  const finish=()=>{if(mode!=='caught')return; mode='lost';showLossPanel();};
-  const skip=document.createElement('button');skip.textContent='Weiter';skip.onclick=finish;
-  panel.replaceChildren(video,skip);$('overlay').hidden=false;video.onended=finish;video.onerror=finish;
-  video.play().catch(finish);
+function lost(){ mode='lost'; showLossPanel(); }
+// Standbild: Max und Moritz laufen vom Hof, der Büttel schimpft mit erhobenem Arm
+function lostStill(){
+  const cv=document.createElement('canvas'); cv.width=960; cv.height=540; const c=cv.getContext('2d');
+  if(VILLAGE.naturalWidth) c.drawImage(VILLAGE,0,0,960,540); else { c.fillStyle='#3a4a2a'; c.fillRect(0,0,960,540); }
+  c.fillStyle='rgba(20,12,6,.45)'; c.fillRect(0,0,960,540);
+  ell(c,480,486,560,62,'rgba(60,40,20,.4)');                 // Hofboden
+  drawHuman(c,{type:'max',x:330,y:478,u:4.6,flip:true,pose:'walk',t:1.1});
+  drawHuman(c,{type:'moritz',x:190,y:478,u:4.6,flip:true,pose:'walk',t:2.3});
+  drawHuman(c,{type:'guard',x:730,y:478,u:4.6,flip:false,pose:'throw',prog:.9,t:0});
+  txt(c,'Erwischt!',480,96,46,'#ffe49a');
+  return cv.toDataURL('image/jpeg',.9);
 }
 function showLossPanel(){
-  showPanel(`<h2>Erwischt!</h2><div class="story" id="story"></div><p><button id="retry">Nochmal</button> <button id="menu2">Levelauswahl</button></p>`,'Der Büttel schimpft und jagt euch vom Hof.');
+  const url=lostStill();
+  showPanel(`<img class="art" alt="" src="${url}"><h2>Erwischt!</h2><div class="story" id="story"></div><p><button id="retry">Nochmal</button> <button id="menu2">Levelauswahl</button></p>`,'Der Büttel schimpft und jagt euch vom Hof.');
 }
 function syncButtons(){
   if(!S) return;
@@ -1042,12 +1143,14 @@ function syncButtons(){
   $('follow').classList.toggle('active',followOn);
   $('act').disabled=mode!=='play';
   $('whistle').disabled=S.whistleCd>0;
+  $('throw').classList.toggle('active',S.throwMode);
+  $('throw').disabled=mode!=='play';
   S.chars.forEach((ch,i)=>{
-    const b=$(i===0?'bMax':'bMoritz'), parts=[];
+    const b=$(i===0?'bMax':'bMoritz'), parts=[`Steine ${ch.stones}`];
     if(ch.disguise>0) parts.push(`Tarnung ${Math.ceil(ch.disguise)}s`);
     if(ch.dive) parts.push('Taucher');
     b.textContent=parts.join(' · ');
-    b.classList.toggle('on',parts.length>0);
+    b.classList.toggle('on',true);
   });
 }
 function updateHud(){
@@ -1155,6 +1258,7 @@ function draw(){
   L.plates.forEach((p,k)=>drawPlate(p,k));
   for(const G of S.guards) drawCone(G);
   if(S.noise) drawNoise();
+  drawProjs();
   const list=[];
   if(artwork.cottage.naturalWidth){
     for(const [op,i,j,w,h,ch] of (L.ops||[])){   // Bildlevel haben keine ops
@@ -1200,7 +1304,7 @@ function frame(now){
   requestAnimationFrame(frame);
 }
 function makeChar(name,type,pos){
-  return {name,type,x:pos[0]+.5,y:pos[1]+.5,crouch:false,path:[],walk:0,face:.8,dir:1,moving:false,disguise:0,dive:false,actT:0,actPose:null,actDur:1};
+  return {name,type,x:pos[0]+.5,y:pos[1]+.5,crouch:false,path:[],walk:0,face:.8,dir:1,moving:false,disguise:0,dive:false,stones:3,actT:0,actPose:null,actDur:1};
 }
 function startLevel(idx){
   if(LEVELS[idx].img && !IMG[LEVELS[idx].img]){ setTimeout(()=>startLevel(idx),200); return; }
@@ -1209,7 +1313,7 @@ function startLevel(idx){
   S={t:0,sel:0,
      chars:[makeChar('Max','max',L.start.max), makeChar('Moritz','moritz',L.start.moritz)],
      guards:L.guards.map(makeGuard), alert:0, pranks:new Set(), whistleCd:0, noise:null,
-     toast:'', toastT:0};
+     toast:'', toastT:0, projs:[], throwMode:false};
   L.items.forEach(it=>it.taken=false);
   stopNarr();
   MINI.width=L.miniW; MINI.height=L.miniH;
@@ -1250,6 +1354,7 @@ $('selMoritz').onclick=()=>select(1);
 $('act').onclick=doAction;
 $('hide').onclick=toggleDuck;
 $('whistle').onclick=whistle;
+$('throw').onclick=toggleThrow;
 $('follow').onclick=toggleFollow;
 $('menu').onclick=showMenu;
 $('panel').addEventListener('click',e=>{
@@ -1270,6 +1375,7 @@ addEventListener('keydown',e=>{
   else if(k==='e') doAction();
   else if(k===' '){ e.preventDefault(); toggleDuck(); }
   else if(k==='q') whistle();
+  else if(k==='r') toggleThrow();
   else if(k==='f') toggleFollow();
 });
 addEventListener('resize',()=>resize());
