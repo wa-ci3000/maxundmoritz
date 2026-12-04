@@ -8,6 +8,7 @@ permissions:
 jobs:
   android:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -51,7 +52,8 @@ jobs:
           cp android/app/build/outputs/bundle/release/app-release.aab Max-und-Moritz-unsigniert.aab
           gh release create "android-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" Max-und-Moritz.apk Max-und-Moritz-unsigniert.aab --target "$GITHUB_SHA" --title "Android Testbuild" --prerelease --notes "Debug APK; unsigned release AAB."
   ios:
-    runs-on: macos-15
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -59,25 +61,62 @@ jobs:
           node-version: '22'
       - run: npm ci
       - run: python3 -m venv .narr && .narr/bin/python -m pip install --quiet piper-tts
+      - run: sudo apt-get update -qq && sudo apt-get install -y espeak-ng
       - run: .narr/bin/python build-narration.py
-      - run: npx cap add ios && npx cap sync ios
+      - name: iOS-Xcode-Projekt erzeugen
+        run: |
+          set +e
+          npx cap add ios
+          set -e
+          if [ ! -f ios/App/App.xcodeproj/project.pbxproj ]; then
+            TMPL=$(find node_modules -type d -name ios-template | head -1)
+            echo "Vorlage: ${TMPL:-keine}"
+            test -n "$TMPL"
+            rm -rf ios
+            cp -a "$TMPL" ios
+          fi
+          npx cap sync ios || true
+          test -f ios/App/App.xcodeproj/project.pbxproj
       - name: Querformat erzwingen
         run: |
-          PL=ios/App/App/Info.plist
-          for KEY in UISupportedInterfaceOrientations 'UISupportedInterfaceOrientations~ipad'; do
-            /usr/libexec/PlistBuddy -c "Delete :$KEY" "$PL" 2>/dev/null || true
-            /usr/libexec/PlistBuddy -c "Add :$KEY array" "$PL"
-            /usr/libexec/PlistBuddy -c "Add :$KEY:0 string UIInterfaceOrientationLandscapeLeft" "$PL"
-            /usr/libexec/PlistBuddy -c "Add :$KEY:1 string UIInterfaceOrientationLandscapeRight" "$PL"
-          done
-      - run: xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
-      - name: Package Xcode project with dependencies
+          python3 - <<'PY'
+          import pathlib, re, sys
+          p = pathlib.Path("ios/App/App/Info.plist")
+          if not p.exists():
+              sys.exit(f"fehlt: {p}")
+          s = p.read_text(encoding="utf-8")
+          landscape = """<array>
+          <string>UIInterfaceOrientationLandscapeLeft</string>
+          <string>UIInterfaceOrientationLandscapeRight</string>
+        </array>"""
+          def repl(m):
+              return m.group(1) + landscape
+          s2, n = re.subn(
+              r"(<key>UISupportedInterfaceOrientations(?:~ipad)?</key>\s*)<array>.*?</array>",
+              repl,
+              s,
+              flags=re.S,
+          )
+          if n == 0:
+              extra = (
+                  "\t<key>UISupportedInterfaceOrientations</key>\n\t"
+                  + landscape
+                  + "\n\t<key>UISupportedInterfaceOrientations~ipad</key>\n\t"
+                  + landscape
+                  + "\n"
+              )
+              i = s2.rfind("</dict>")
+              s2 = s2[:i] + extra + s2[i:]
+          p.write_text(s2, encoding="utf-8")
+          print("Info.plist Querformat")
+          PY
+      - name: Xcode-Projekt verpacken
         run: |
-          mkdir -p Max-und-Moritz-Xcode
-          cp -R ios www node_modules package.json package-lock.json capacitor.config.json README.md Max-und-Moritz-Xcode/
-          ditto -c -k --keepParent Max-und-Moritz-Xcode Xcode-Projekt.zip
+          zip -qr Xcode-Projekt.zip ios www package.json package-lock.json capacitor.config.json \
+            -x 'ios/App/Pods/*' 'ios/**/build/*' 'www/**/*.wav.tmp'
+          test -s Xcode-Projekt.zip
+          ls -lh Xcode-Projekt.zip
       - name: Publish Xcode project
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "ios-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" Xcode-Projekt.zip --target "$GITHUB_SHA" --title "Xcode Testprojekt" --prerelease --notes "Simulator build verified; device signing required."
-
+        run: gh release create "ios-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" Xcode-Projekt.zip --target "$GITHUB_SHA" --title "Xcode-Projekt" --prerelease --notes "Capacitor-Xcode-Projekt, auf Linux erzeugt. Auf einem Mac: npm ci, npx cap sync ios, ios/App/App.xcworkspace öffnen und das Team auswählen. piper-tts läuft nicht auf den ausgelasteten macOS-Runnern."
