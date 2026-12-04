@@ -83,32 +83,19 @@ jobs:
           import pathlib, re, sys
           p = pathlib.Path("ios/App/App/Info.plist")
           if not p.exists():
-              sys.exit(f"fehlt: {p}")
+              sys.exit("fehlt: " + str(p))
           s = p.read_text(encoding="utf-8")
-          landscape = """<array>
-          <string>UIInterfaceOrientationLandscapeLeft</string>
-          <string>UIInterfaceOrientationLandscapeRight</string>
-        </array>"""
+          landscape = "<array><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>"
           def repl(m):
               return m.group(1) + landscape
-          s2, n = re.subn(
-              r"(<key>UISupportedInterfaceOrientations(?:~ipad)?</key>\s*)<array>.*?</array>",
-              repl,
-              s,
-              flags=re.S,
-          )
+          pat = r"(<key>UISupportedInterfaceOrientations(?:~ipad)?</key>\s*)<array>.*?</array>"
+          s2, n = re.subn(pat, repl, s, flags=re.S)
           if n == 0:
-              extra = (
-                  "\t<key>UISupportedInterfaceOrientations</key>\n\t"
-                  + landscape
-                  + "\n\t<key>UISupportedInterfaceOrientations~ipad</key>\n\t"
-                  + landscape
-                  + "\n"
-              )
+              extra = "<key>UISupportedInterfaceOrientations</key>" + landscape + "<key>UISupportedInterfaceOrientations~ipad</key>" + landscape
               i = s2.rfind("</dict>")
               s2 = s2[:i] + extra + s2[i:]
           p.write_text(s2, encoding="utf-8")
-          print("Info.plist Querformat")
+          print("Info.plist Querformat", n)
           PY
       - name: Xcode-Projekt verpacken
         run: |
@@ -119,4 +106,7 @@ jobs:
       - name: Publish Xcode project
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "ios-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" Xcode-Projekt.zip --target "$GITHUB_SHA" --title "Xcode-Projekt" --prerelease --notes "Capacitor-Xcode-Projekt, auf Linux erzeugt. Auf einem Mac: npm ci, npx cap sync ios, ios/App/App.xcworkspace öffnen und das Team auswählen. piper-tts läuft nicht auf den ausgelasteten macOS-Runnern."
+        run: |
+          gh release create "ios-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" Xcode-Projekt.zip \
+            --target "$GITHUB_SHA" --title "Xcode-Projekt" --prerelease \
+            --notes "Capacitor-Xcode-Projekt, auf Linux erzeugt. Auf einem Mac npm ci und npx cap sync ios ausfuehren, dann ios/App/App.xcworkspace oeffnen."
