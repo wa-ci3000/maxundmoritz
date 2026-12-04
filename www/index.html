@@ -85,7 +85,7 @@ const CH={'.':T.GRASS,'m':T.MEADOW,',':T.ROAD,'=':T.SQUARE,'f':T.FIELD,'#':T.HOU
           'w':T.WALL,'o':T.FENCE,'c':T.CRATE,'~':T.WATER,'d':T.BRIDGE,'t':T.TREE,'F':T.FOREST,
           'b':T.BUSH,'R':T.ROCK,'G':T.GATE};
 const BLOCK=new Set([T.HOUSE,T.HOUSE2,T.WALL,T.FENCE,T.CRATE,T.WATER,T.TREE,T.FOREST,T.ROCK,T.GATE,T.BLK]);
-const SIGHT=new Set([T.HOUSE,T.HOUSE2,T.WALL,T.TREE,T.FOREST,T.ROCK,T.GATE,T.BLK]);
+const SIGHT=new Set([T.HOUSE,T.HOUSE2,T.WALL,T.FENCE,T.TREE,T.FOREST,T.ROCK,T.GATE,T.BLK,T.WATER]);
 const TALL=new Set([T.HOUSE,T.HOUSE2,T.WALL,T.FENCE,T.CRATE,T.TREE,T.FOREST,T.ROCK,T.GATE,T.BUSH]);
 const HIDE=new Set([T.BUSH,T.FIELD]);
 const ROADLIKE=new Set([T.ROAD,T.SQUARE,T.BRIDGE,T.GATE,T.PLATE,T.EXIT]);
@@ -93,7 +93,7 @@ const DIRS=[[1,0],[-1,0],[0,1],[0,-1]];
 
 // ================= Levels (Märchen: Dorf, Schule, Schneider, Mühle) =================
 const LEVELS=[
-{name:'Witwe Boltes Hühnerhof',label:'Leicht',diff:1,img:'level1',cell:16,range:8,
+{name:'Witwe Boltes Hühnerhof',label:'Leicht',diff:1,img:'level1',cell:16,range:4.2,
  brief:'Die Witwe Bolte hat ihren Hühnerhof am Dorfrand, hinter dem Stall mit dem roten Dach. Mit Angelhaken an den Körnern lockt Max die Hühner, während Moritz den Büttel fernhält. Die Mühle und der Mühlbach liegen auf dem Weg zum Dorfausgang.',
  task:'Körnerfalle bei den Hühnern stellen und beide zum Dorfausgang bringen.',
  // Koordinaten in Bildpixeln (Karte 1376 x 768)
@@ -119,6 +119,9 @@ const LEVELS=[
      [960,690,1040,740,16],[850,440,850,520,10]],
  // begehbare Ausnahmen: Brücken
  OK:[[566,420,110,70],[862,150,100,70],[276,296,130,60],[846,604,176,100]],
+ // Nur diese Streifen und der Hühnerhof sind begehbar. Alles andere, auch der Bach, ist gesperrt.
+ PATH:[[192,336,96,56],[272,368,40,200],[80,512,240,64],[224,488,96,56],[440,190,160,100],[560,410,120,90]],
+ YARD:[[224,488,112,80]],
  guards:[{route:[[200,575],[120,520]]},{route:[[600,440],[650,470]]},{route:[[262,520]],face:0},{route:[[520,240],[470,250]]}]},
 
 {name:'Lehrer Lämpels Pfeife',label:'Mittel',diff:2,w:40,h:28,
@@ -129,13 +132,13 @@ const LEVELS=[
       ['fill',14,3,12,5,'H'],['fill',13,8,1,6,'w'],['fill',26,8,1,6,'w'],['fill',14,13,12,1,'w'],['fill',19,13,2,1,'G'],
       ['fill',20,17,6,6,'f'],['fill',2,17,4,3,'#'],['fill',31,17,4,3,'#'],
       ['fill',3,11,2,1,'b'],['fill',33,9,2,1,'b'],['fill',15,24,3,1,'b'],['fill',22,24,2,2,'R'],
-      ['sc',2,9,7,4,'t',0.12],['sc',30,9,7,4,'t',0.1],['sc',14,24,14,2,'t',0.06]],
+      ['sc',2,9,7,4,'t',0.12],['sc',30,9,7,4,'t',0.1],['sc',14,24,14,2,'t',0.06],['fill',14,9,12,4,'='],['fill',8,16,1,3,','],['fill',36,16,1,3,','],['fill',12,21,2,1,',']],
  start:{max:[5,14],moritz:[6,14]},
  targets:[{x:23,y:10,icon:'pfeife',label:'Lämpels Pfeife'},{x:16,y:11,icon:'glocke',label:'Schulglocke'}],
  items:[{kind:'tarn',label:'Büttel-Uniform',x:13,y:21}],
  plates:[[8,18],[36,18]],exit:[1,15],
  guards:[{route:[[11,2],[11,25]]},{route:[[29,2],[29,25]]},{route:[[21,10]],face:Math.PI/2},
-         {route:[[34,12]],face:Math.PI},{route:[[24,14],[37,14]]}]},
+         {route:[[29,12]],face:Math.PI},{route:[[24,14],[37,14]]}]},
 
 {name:'Schneider Böcks Werkstatt',label:'Schwer',diff:3,w:40,h:28,
  brief:'Der Schneider hat seine Werkstatt hinter einer Mauer mit einer einzigen Lücke. Ein Büttel steht genau dort. Betäuben geht nur, wenn einer ihn festhält und der andere zuschlägt. Ein Gesellenkittel hilft beim Durchschleichen.',
@@ -146,13 +149,13 @@ const LEVELS=[
       ['fill',3,3,5,4,'#'],['fill',3,13,5,4,'H'],['fill',14,3,5,5,'H'],['fill',14,14,5,4,'#'],
       ['fill',25,3,6,5,'H'],['fill',25,13,8,4,'f'],
       ['fill',27,8,3,1,'b'],['fill',36,12,2,1,'b'],['fill',24,9,1,1,'t'],
-      ['sc',2,22,6,4,'t',0.1],['sc',36,22,3,4,'t',0.1],['sc',26,22,6,4,'t',0.05]],
+      ['sc',2,22,6,4,'t',0.1],['sc',36,22,3,4,'t',0.1],['sc',26,22,6,4,'t',0.05],['fill',24,7,8,3,'='],['fill',27,8,1,3,','],['fill',34,6,3,1,','],['fill',8,8,3,1,',']],
  start:{max:[2,10],moritz:[3,10]},
  targets:[{x:27,y:8,icon:'hose',label:'Böcks Hose'},{x:36,y:6,icon:'hose',label:'Schneiders Hose'}],
  items:[{kind:'tarn',label:'Gesellenkittel',x:8,y:8}],
  plates:[],exit:[38,10],
  guards:[{route:[[22,10]],face:0},{route:[[10,2],[10,25]]},{route:[[33,2],[33,25]]},
-         {route:[[27,12]],face:Math.PI/2},{route:[[36,14]],face:Math.PI}]},
+         {route:[[33,12]],face:Math.PI/2},{route:[[33,16]],face:Math.PI}]},
 
 {name:'Die Mühle',label:'Sehr schwer',diff:4,w:44,h:30,
  brief:'Die Mühle liegt am Mühlbach. Eine Mauer mit einer Lücke trennt den Westen. Der Mehlsack liegt im Mühlhof, dessen Gatter sich über zwei Druckplatten öffnet. Das Korn liegt auf einer kleinen Insel im Mühlteich: Dafür braucht man Taucherausrüstung.',
@@ -164,7 +167,7 @@ const LEVELS=[
       ['fill',29,16,1,6,'w'],['fill',29,17,1,2,'G'],['fill',30,16,9,1,'w'],['fill',29,22,10,1,'w'],['fill',39,16,1,7,'w'],
       ['fill',4,6,5,4,'H'],['fill',16,4,5,4,'#'],['fill',8,19,5,4,'#'],['fill',35,6,5,5,'#'],
       ['fill',3,17,8,3,'f'],['fill',18,10,2,1,'b'],['fill',10,11,2,1,'b'],['fill',30,12,3,1,'b'],
-      ['sc',16,17,6,4,'t',0.12],['sc',1,8,10,5,'t',0.08],['sc',24,17,5,6,'t',0.08]],
+      ['sc',16,17,6,4,'t',0.12],['sc',1,8,10,5,'t',0.08],['sc',24,17,5,6,'t',0.08],['fill',30,18,8,4,'='],['fill',41,12,1,3,','],['fill',12,12,1,3,','],['fill',5,16,1,6,','],['fill',25,14,8,1,','],['fill',31,9,1,6,','],['fill',9,9,1,6,','],['fill',18,9,1,6,','],['fill',27,15,1,13,','],['fill',40,15,1,10,','],['fill',29,16,1,1,',']],
  start:{max:[2,14],moritz:[3,14]},
  targets:[{x:33,y:18,icon:'sack',label:'Mehlsack'},{x:28,y:4,icon:'korn',label:'Korn auf der Insel'},{x:41,y:12,icon:'hose',label:'Müllers Hose'}],
  items:[{kind:'tauch',label:'Taucherausrüstung',x:31,y:9}],
@@ -191,7 +194,11 @@ function vnoise(x,y){const xi=Math.floor(x),yi=Math.floor(y),xf=x-xi,yf=y-yi,u=x
   const a=ihash(xi,yi),b=ihash(xi+1,yi),c=ihash(xi,yi+1),d=ihash(xi+1,yi+1);
   return a+(b-a)*u+((c-a)+(a-b-c+d)*u)*v;}
 const tileAt=(i,j)=>(i<0||j<0||i>=L.w||j>=L.h)?T.FOREST:L.tiles[j][i];
-const walkable=(i,j)=>!BLOCK.has(tileAt(i,j));
+function walkable(i,j){
+  const t=tileAt(i,j);
+  if(t===T.GATE) return !!(L&&L.gateOpen);
+  return t===T.ROAD||t===T.SQUARE||t===T.BRIDGE||t===T.PLATE||t===T.EXIT||t===T.MEADOW;
+}
 const cellOf=o=>[Math.floor(o.x),Math.floor(o.y)];
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 function setGeom(w,h){ MW=(w+h)*TW/2+PAD*2; MH=(w+h)*TH/2+PAD*2+90; OX=h*TW/2+PAD; OY=PAD+90; }
@@ -307,10 +314,14 @@ function buildLevelImg(def){
   for(let j=0;j<h;j++){ tiles.push([]);
     for(let i=0;i<w;i++){
       const x=(i+.5)*cs, y=(j+.5)*cs;
-      let t=T.GRASS;
-      if(x<22||y<22||x>src.width-22||y>src.height-22||inR(x,y)) t=T.BLK;
-      else if(inW(x,y)) t=T.WATER;
-      if(t!==T.BLK && inOK(x,y)) t=T.GRASS;          // Brücken und Furten
+      const inY=def.YARD.some(([rx,ry,rw,rh])=>x>=rx&&x<rx+rw&&y>=ry&&y<ry+rh);
+      const inP=def.PATH.some(([rx,ry,rw,rh])=>x>=rx&&x<rx+rw&&y>=ry&&y<ry+rh);
+      let t=T.BLK;
+      if((x<22||y<22||x>src.width-22||y>src.height-22||inR(x,y)) && !inOK(x,y)) t=T.BLK;
+      else if(inW(x,y) && !inOK(x,y)) t=T.WATER;
+      else if(inOK(x,y)) t=T.BRIDGE;
+      else if(inY) t=T.SQUARE;
+      else if(inP) t=T.ROAD;
       tiles[j].push(t);
     }
   }
@@ -355,7 +366,7 @@ function buildLevel(def){
   const gates=[];
   for(let j=0;j<h;j++) for(let i=0;i<w;i++) if(tiles[j][i]===T.GATE) gates.push([i,j]);
   const lv={...def, tiles, gates, gateOpen:false,
-            range:4.2+def.diff*0.7, speed:1.0+def.diff*0.25, rate:0.4+def.diff*0.18};
+            range:2.8+def.diff*0.22, speed:0.85+def.diff*0.12, rate:0.28+def.diff*0.08};
   L=lv; setGeom(w,h);
   lv.bg=renderBackground();
   lv.miniW=MINI_W; lv.miniH=Math.round(MINI_W*MH/MW);
@@ -941,12 +952,12 @@ function toggleThrow(){
   if(mode!=='play') return;
   if(S.chars[S.sel].stones<=0){ say('Keine Steine mehr.'); return; }
   S.throwMode=!S.throwMode;
-  say(S.throwMode?'Ziel antippen (höchstens 6 Felder weit).':'Werfen abgebrochen.');
+  say(S.throwMode?'Ziel antippen (höchstens 14 Felder weit).':'Werfen abgebrochen.');
   syncButtons();
 }
 function doThrow(cell){
   const c=S.chars[S.sel], tx=cell[0]+.5, ty=cell[1]+.5, d=Math.hypot(tx-c.x,ty-c.y);
-  if(d>6){ say('Zu weit zum Werfen. Ziel näher wählen.'); return; }
+  if(d>14){ say('Zu weit zum Werfen. Höchstens 14 Felder.'); return; }
   c.stones--; setAct(c,'throw',.55);
   S.projs.push({x0:c.x,y0:c.y,x1:tx,y1:ty,t:0,dur:.3+d*.06});
   S.throwMode=false; syncButtons();
@@ -954,7 +965,7 @@ function doThrow(cell){
 function updateProjs(dt){
   for(let k=S.projs.length-1;k>=0;k--){
     const p=S.projs[k]; p.t+=dt;
-    if(p.t>=p.dur){ S.projs.splice(k,1); S.noise={x:p.x1,y:p.y1,t:1.4}; alertGuards(p.x1,p.y1,8); say('Klack! Der Stein fällt zu Boden.'); }
+    if(p.t>=p.dur){ S.projs.splice(k,1); S.noise={x:p.x1,y:p.y1,t:2.2}; alertGuards(p.x1,p.y1,16); say('Klack! Der Stein lockt die Büttel vom Posten.'); }
   }
 }
 function drawProjs(){
@@ -1255,6 +1266,16 @@ function draw(){
   g.setTransform(RS*ZOOM,0,0,RS*ZOOM,0,0);
   g.fillStyle='#0f1a12'; g.fillRect(0,0,viewW(),viewH());
   g.drawImage(L.bg,-cam.x,-cam.y);
+  if(L.img){
+    g.fillStyle='rgba(8,14,8,.38)';
+    for(let j=0;j<L.h;j++) for(let i=0;i<L.w;i++){
+      const t=L.tiles[j][i];
+      if(t===T.ROAD||t===T.SQUARE||t===T.BRIDGE||t===T.PLATE||t===T.EXIT||t===T.MEADOW||t===T.WATER||t===T.GATE) continue;
+      const x=i*L.cell-cam.x, y=j*L.cell-cam.y;
+      if(x>viewW()||y>viewH()||x<-L.cell||y<-L.cell) continue;
+      g.fillRect(x,y,L.cell,L.cell);
+    }
+  }
   L.plates.forEach((p,k)=>drawPlate(p,k));
   for(const G of S.guards) drawCone(G);
   if(S.noise) drawNoise();
